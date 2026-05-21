@@ -1,10 +1,14 @@
-package com.example.dateapp.data.recommendation
+package com.example.dateapp.core.domain
 
 import com.example.dateapp.core.model.CityKnowledge
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
+import com.example.dateapp.core.model.RecommendationTraitAnalyzer
+import com.example.dateapp.core.model.RecommendationTopic
+import com.example.dateapp.core.model.RecommendationTopicSelection
 import kotlin.random.Random
 
 class RecommendationTopicProvider(
-    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge,
+    private val cityKnowledge: CityKnowledge,
     private val random: Random = Random.Default
 ) {
     fun pickTopic(
@@ -687,11 +691,4 @@ class RecommendationTopicProvider(
             ),
             RecommendationTopic(
                 id = "light_food",
-                category = "meal",
-                label = "轻食/茶馆",
-                promptHint = "推荐轻食沙拉、茶馆、新中式茶饮或安静好坐的小店。"
-            )
-        )
-    }
-}
-                  
+        

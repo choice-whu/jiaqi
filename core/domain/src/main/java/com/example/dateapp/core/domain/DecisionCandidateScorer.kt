@@ -1,8 +1,7 @@
-package com.example.dateapp.data.decision
+package com.example.dateapp.core.domain
 
 import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.core.model.PlaceConfidence
-import com.example.dateapp.data.place.PlaceResolver
 import com.example.dateapp.core.model.ResolvedPlace
 import com.example.dateapp.core.model.RecommendationPreferenceProfile
 import com.example.dateapp.core.model.RecommendationTraitAnalyzer
@@ -14,7 +13,8 @@ import kotlin.math.roundToInt
 
 class DecisionCandidateScorer(
     private val placePolicy: DecisionPlacePolicy,
-    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
+    private val cityKnowledge: CityKnowledge,
+    private val logger: DomainLogger = DomainLogger.NOOP
 ) {
     fun buildBaseScore(
         timeScore: Int,
@@ -33,7 +33,7 @@ class DecisionCandidateScorer(
                 when {
                     meters <= 800 -> 4
                     meters <= 1_500 -> 3
-                    meters <= PlaceResolver.MEAL_MAX_DIRECT_DISTANCE_METERS -> 1
+                    meters <= DecisionPlacePolicy.MEAL_MAX_DIRECT_DISTANCE_METERS -> 1
                     else -> -6
                 }
             } else {
@@ -583,4 +583,4 @@ class DecisionCandidateScorer(
         private const val REMOTE_SIGNAL_DISTANCE_METERS = 8_000
     }
 }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             

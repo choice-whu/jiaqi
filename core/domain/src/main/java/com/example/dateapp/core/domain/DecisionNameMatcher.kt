@@ -1,4 +1,4 @@
-package com.example.dateapp.data.decision
+package com.example.dateapp.core.domain
 
 import java.util.Locale
 

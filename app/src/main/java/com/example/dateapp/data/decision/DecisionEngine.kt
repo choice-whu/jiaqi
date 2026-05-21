@@ -4,6 +4,9 @@ import com.example.dateapp.core.model.CityKnowledge
 import android.util.Log
 import com.example.dateapp.core.model.AiPoiChoice
 import com.example.dateapp.data.AiRepository
+import com.example.dateapp.core.domain.DecisionCandidateScorer
+import com.example.dateapp.core.domain.DecisionNameMatcher
+import com.example.dateapp.core.domain.DecisionPlacePolicy
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import com.example.dateapp.core.model.PlaceConfidence
 import com.example.dateapp.data.place.PlaceResolver
@@ -870,13 +873,13 @@ class DecisionEngine(
         }
 
         val describedDistance = placeResolver.parseDistanceMeters(recommendation.distanceDescription)
-        if (describedDistance != null && describedDistance > PlaceResolver.MEAL_MAX_DIRECT_DISTANCE_METERS) {
+        if (describedDistance != null && describedDistance > DecisionPlacePolicy.MEAL_MAX_DIRECT_DISTANCE_METERS) {
             return false
         }
 
         val resolvedDistance = resolvedPlace.directDistanceMeters
         return resolvedDistance != null &&
-            resolvedDistance <= PlaceResolver.MEAL_MAX_DIRECT_DISTANCE_METERS
+            resolvedDistance <= DecisionPlacePolicy.MEAL_MAX_DIRECT_DISTANCE_METERS
     }
 
     private fun isLikelyClosedDayOnlyVenue(
@@ -940,8 +943,4 @@ class DecisionEngine(
         private const val BACKGROUND_AI_POLISH_LIMIT = 2
         private const val BACKGROUND_CANDIDATE_LIMIT = 2
         private const val FRONT_CANDIDATE_LIMIT = 5
-        private const val FRONT_MIN_DISPLAY_SCORE = 12
-        private const val PERSONALIZATION_REJECTION_THRESHOLD = -8
-        private const val STUDENT_COUPLE_REJECTION_THRESHOLD = -11
-    }
-}
+    

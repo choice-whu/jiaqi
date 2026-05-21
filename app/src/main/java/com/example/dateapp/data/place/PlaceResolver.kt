@@ -1,6 +1,7 @@
 package com.example.dateapp.data.place
 
 import android.util.Log
+import com.example.dateapp.core.domain.DecisionPlacePolicy
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import com.example.dateapp.core.model.UserLocationSnapshot
 import com.example.dateapp.core.model.AiDecisionRecommendation
@@ -52,9 +53,9 @@ class PlaceResolver(
         val measuredDistance = routeResolvedPlace?.directDistanceMeters
         val suspiciousMismatch = category == "meal" &&
             describedDistance != null &&
-            describedDistance <= MEAL_MAX_DIRECT_DISTANCE_METERS &&
+            describedDistance <= DecisionPlacePolicy.MEAL_MAX_DIRECT_DISTANCE_METERS &&
             measuredDistance != null &&
-            measuredDistance > MEAL_MAX_DIRECT_DISTANCE_METERS * 4
+            measuredDistance > DecisionPlacePolicy.MEAL_MAX_DIRECT_DISTANCE_METERS * 4
 
         if (suspiciousMismatch) {
             Log.d(
@@ -122,7 +123,4 @@ class PlaceResolver(
 
     companion object {
         private const val TAG = "PlaceResolver"
-        private const val DEFAULT_RESOLUTION_TIMEOUT_MS = 2_400L
-        const val MEAL_MAX_DIRECT_DISTANCE_METERS = 4_200
-    }
-}
+        private const val DEFAUL

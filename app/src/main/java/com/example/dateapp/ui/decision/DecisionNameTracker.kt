@@ -1,6 +1,6 @@
 package com.example.dateapp.ui.decision
 
-import com.example.dateapp.data.decision.DecisionNameMatcher
+import com.example.dateapp.core.domain.DecisionNameMatcher
 
 interface NameTrackerStore {
     fun recentRecommendedNames(): List<String>

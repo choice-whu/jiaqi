@@ -3,7 +3,7 @@ package com.example.dateapp.ui.decision
 import com.example.dateapp.core.model.CityKnowledge
 import android.os.SystemClock
 import android.util.Log
-import com.example.dateapp.data.decision.DecisionNameMatcher
+import com.example.dateapp.core.domain.DecisionNameMatcher
 import java.util.Locale
 
 class DecisionReadyPool(

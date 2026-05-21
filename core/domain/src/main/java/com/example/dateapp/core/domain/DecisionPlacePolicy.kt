@@ -1,4 +1,4 @@
-package com.example.dateapp.data.decision
+package com.example.dateapp.core.domain
 
 import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.core.model.ResolvedPlace
@@ -6,7 +6,7 @@ import com.example.dateapp.core.model.AiDecisionRecommendation
 import java.util.Locale
 
 class DecisionPlacePolicy(
-    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
+    private val cityKnowledge: CityKnowledge
 ) {
 
     private val tripWorthySignals: List<String> get() = cityKnowledge.tripWorthySignals()
@@ -125,6 +125,7 @@ class DecisionPlacePolicy(
     }
 
     companion object {
+        const val MEAL_MAX_DIRECT_DISTANCE_METERS = 4_200
         const val PLAY_NEARBY_DIRECT_DISTANCE_METERS = 4_500
         const val PLAY_REASONABLE_DIRECT_DISTANCE_METERS = 6_000
         const val PLAY_MAX_DIRECT_DISTANCE_METERS = 8_000
@@ -183,5 +184,4 @@ class DecisionPlacePolicy(
             "画廊",
             "寺",
             "古迹",
-            "遗址",
-           
+        

@@ -9,7 +9,7 @@ import com.example.dateapp.data.WishRepository
 import com.example.dateapp.data.decision.DecisionEngine
 import com.example.dateapp.core.model.DecisionEngineCandidate
 import com.example.dateapp.core.model.DecisionEngineRequest
-import com.example.dateapp.data.decision.DecisionNameMatcher
+import com.example.dateapp.core.domain.DecisionNameMatcher
 import com.example.dateapp.core.model.DecisionWeatherProfile
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
@@ -18,7 +18,7 @@ import com.example.dateapp.core.model.AiDecisionRecommendation
 import com.example.dateapp.data.recommendation.RecommendationFeedbackStore
 import com.example.dateapp.core.model.RecommendationPreferenceProfile
 import com.example.dateapp.core.model.RecommendationTopic
-import com.example.dateapp.data.recommendation.RecommendationTopicProvider
+import com.example.dateapp.core.domain.RecommendationTopicProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

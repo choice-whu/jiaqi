@@ -20,3 +20,4 @@ rootProject.name = "DateApp"
 include(":app")
 include(":core:model")
 include(":core:network")
+include(":core:domain")
