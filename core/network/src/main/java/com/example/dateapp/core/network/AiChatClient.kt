@@ -1,6 +1,10 @@
-package com.example.dateapp.data.remote
+package com.example.dateapp.core.network
 
 import android.util.Log
+import com.example.dateapp.core.model.ChatMessage
+import com.example.dateapp.core.model.ChatRequest
+import com.example.dateapp.core.model.ChatResponseFormat
+import com.example.dateapp.core.model.ChatThinkingConfig
 import java.util.Locale
 
 data class AiChatRequest(

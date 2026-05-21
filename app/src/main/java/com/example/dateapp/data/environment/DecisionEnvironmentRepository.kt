@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.example.dateapp.data.location.LocationHelper
 import com.example.dateapp.data.WuhanKnowledgeConfig
-import com.example.dateapp.data.remote.WeatherApiService
+import com.example.dateapp.core.network.WeatherApiService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -25,24 +25,6 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
-
-data class DecisionEnvironmentSnapshot(
-    val currentTime: ZonedDateTime,
-    val currentTimeLabel: String,
-    val weatherCondition: String,
-    val userLocationLabel: String,
-    val latitude: Double,
-    val longitude: Double,
-    val locationSource: String,
-    val weatherSource: String
-)
-
-data class UserLocationSnapshot(
-    val label: String,
-    val latitude: Double,
-    val longitude: Double,
-    val source: String
-)
 
 class DecisionEnvironmentRepository(
     private val appContext: Context,

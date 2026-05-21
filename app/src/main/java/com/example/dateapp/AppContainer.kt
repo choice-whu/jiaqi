@@ -7,8 +7,8 @@ import com.example.dateapp.data.decision.DecisionEngine
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
 import com.example.dateapp.data.local.AppDatabase
 import com.example.dateapp.data.place.PlaceResolver
-import com.example.dateapp.data.remote.AiNetworkModule
-import com.example.dateapp.data.remote.WeatherNetworkModule
+import com.example.dateapp.core.network.AiNetworkModule
+import com.example.dateapp.core.network.WeatherNetworkModule
 import com.example.dateapp.data.recommendation.RecommendationFeedbackStore
 import com.example.dateapp.data.recommendation.RecommendationTopicProvider
 import com.example.dateapp.data.route.RoutePlanningRepository

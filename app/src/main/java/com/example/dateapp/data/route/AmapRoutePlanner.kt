@@ -11,7 +11,7 @@ import com.amap.api.services.route.RideRouteResult
 import com.amap.api.services.route.RouteSearch
 import com.amap.api.services.route.WalkRouteResult
 import com.example.dateapp.BuildConfig
-import com.example.dateapp.data.environment.UserLocationSnapshot
+import com.example.dateapp.core.model.UserLocationSnapshot
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume

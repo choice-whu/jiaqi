@@ -3,7 +3,7 @@ package com.example.dateapp.ui.decision
 import android.os.SystemClock
 import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
-import com.example.dateapp.data.environment.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter

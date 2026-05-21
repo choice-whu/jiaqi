@@ -5,9 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.dateapp.data.route.RoutePlanningRepository
-import com.example.dateapp.data.route.RouteTargetRequest
-import com.example.dateapp.data.route.TimelineRoutePlan
-import com.example.dateapp.ui.decision.DecisionCardUiModel
+import com.example.dateapp.core.model.RouteTargetRequest
+import com.example.dateapp.core.model.TimelineRoutePlan
+import com.example.dateapp.core.model.DecisionCardUiModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

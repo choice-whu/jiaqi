@@ -1,34 +1,13 @@
 package com.example.dateapp.data.place
 
 import android.util.Log
-import com.example.dateapp.data.environment.DecisionEnvironmentSnapshot
-import com.example.dateapp.data.environment.UserLocationSnapshot
-import com.example.dateapp.data.remote.AiDecisionRecommendation
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.model.UserLocationSnapshot
+import com.example.dateapp.core.model.AiDecisionRecommendation
 import com.example.dateapp.data.route.RoutePlanningRepository
-import com.example.dateapp.data.route.RouteTargetRequest
+import com.example.dateapp.core.model.RouteTargetRequest
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-
-enum class PlaceConfidence {
-    HIGH,
-    MEDIUM,
-    LOW,
-    UNRESOLVED
-}
-
-data class ResolvedPlace(
-    val displayName: String,
-    val routeKeyword: String,
-    val latitude: Double?,
-    val longitude: Double?,
-    val directDistanceMeters: Int?,
-    val distanceLabel: String?,
-    val confidence: PlaceConfidence,
-    val source: String,
-    val isSuspiciousDistanceMismatch: Boolean,
-    val isOpenNow: Boolean? = null,
-    val openingHours: String? = null
-)
 
 class PlaceResolver(
     private val routePlanningRepository: RoutePlanningRepository

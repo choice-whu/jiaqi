@@ -1,6 +1,5 @@
-package com.example.dateapp.data.remote
+package com.example.dateapp.core.network
 
-import com.example.dateapp.BuildConfig
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor

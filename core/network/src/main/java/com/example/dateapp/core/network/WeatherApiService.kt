@@ -1,6 +1,8 @@
-package com.example.dateapp.data.remote
+package com.example.dateapp.core.network
 
 import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
@@ -39,10 +41,10 @@ object WeatherNetworkModule {
     private const val WEATHER_BASE_URL = "https://api.open-meteo.com/"
 
     val apiService: WeatherApiService by lazy {
-        retrofit2.Retrofit.Builder()
+        Retrofit.Builder()
             .baseUrl(WEATHER_BASE_URL)
             .client(okHttpClient)
-            .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(WeatherApiService::class.java)
     }

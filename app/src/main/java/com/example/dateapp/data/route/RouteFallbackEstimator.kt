@@ -1,7 +1,7 @@
 package com.example.dateapp.data.route
 
 import android.util.Log
-import com.example.dateapp.data.environment.UserLocationSnapshot
+import com.example.dateapp.core.model.UserLocationSnapshot
 import java.util.Locale
 import kotlin.math.roundToInt
 

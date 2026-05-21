@@ -1,8 +1,8 @@
 package com.example.dateapp.data.decision
 
 import com.example.dateapp.data.WuhanKnowledgeConfig
-import com.example.dateapp.data.place.ResolvedPlace
-import com.example.dateapp.data.remote.AiDecisionRecommendation
+import com.example.dateapp.core.model.ResolvedPlace
+import com.example.dateapp.core.model.AiDecisionRecommendation
 import java.util.Locale
 
 class DecisionPlacePolicy {

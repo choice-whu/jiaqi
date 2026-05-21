@@ -13,14 +13,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-data class LocationCoordinate(
-    val latitude: Double,
-    val longitude: Double,
-    val label: String? = null,
-    val accuracyMeters: Float? = null,
-    val locationType: Int? = null
-)
-
 object LocationHelper {
 
     suspend fun getCurrentLatLng(

@@ -1,6 +1,6 @@
 package com.example.dateapp.data.remote
 
-import com.example.dateapp.data.remote.AiJsonSanitizer.getStringOrNull
+import com.example.dateapp.core.network.AiJsonSanitizer.getStringOrNull
 import com.google.gson.JsonParser
 import org.junit.Assert.*
 import org.junit.Test

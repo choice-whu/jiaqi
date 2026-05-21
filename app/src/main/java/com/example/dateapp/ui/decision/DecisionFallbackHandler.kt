@@ -3,9 +3,9 @@ package com.example.dateapp.ui.decision
 import android.util.Log
 import com.example.dateapp.data.local.WishItem
 import com.example.dateapp.data.decision.DecisionEngine
-import com.example.dateapp.data.environment.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import com.example.dateapp.data.recommendation.RecommendationFeedbackStore
-import com.example.dateapp.data.recommendation.RecommendationPreferenceProfile
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
 
 class DecisionFallbackHandler(
     private val decisionEngine: DecisionEngine,

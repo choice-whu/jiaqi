@@ -1,19 +1,19 @@
 package com.example.dateapp.data
 
-import com.example.dateapp.data.environment.DecisionEnvironmentSnapshot
-import com.example.dateapp.data.remote.AiChatClient
-import com.example.dateapp.data.remote.AiChatRequest
-import com.example.dateapp.data.remote.AiApiService
-import com.example.dateapp.data.remote.AiDecisionRecommendation
-import com.example.dateapp.data.remote.AiDecisionRecommendationDto
-import com.example.dateapp.data.remote.AiDecisionRecommendationsDto
-import com.example.dateapp.data.remote.AiJsonSanitizer.getStringOrNull
-import com.example.dateapp.data.remote.AiNetworkModule
-import com.example.dateapp.data.remote.ParsedWish
-import com.example.dateapp.data.remote.ParsedWishDto
-import com.example.dateapp.data.recommendation.RecommendationPreferenceProfile
-import com.example.dateapp.data.recommendation.RecommendationTopic
-import com.example.dateapp.data.route.DecisionPoiCandidate
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.network.AiChatClient
+import com.example.dateapp.core.network.AiChatRequest
+import com.example.dateapp.core.network.AiApiService
+import com.example.dateapp.core.model.AiDecisionRecommendation
+import com.example.dateapp.core.model.AiDecisionRecommendationDto
+import com.example.dateapp.core.model.AiDecisionRecommendationsDto
+import com.example.dateapp.core.network.AiJsonSanitizer.getStringOrNull
+import com.example.dateapp.core.network.AiNetworkModule
+import com.example.dateapp.core.model.ParsedWish
+import com.example.dateapp.core.model.ParsedWishDto
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
+import com.example.dateapp.core.model.RecommendationTopic
+import com.example.dateapp.core.model.DecisionPoiCandidate
 import com.google.gson.Gson
 import android.util.Log
 import com.google.gson.JsonParser
@@ -21,13 +21,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
-
-data class AiPoiChoice(
-    val index: Int,
-    val tag: String?,
-    val intro: String?,
-    val reason: String?
-)
 
 class AiRepository(
     private val apiService: AiApiService,
@@ -1313,3 +1306,4 @@ $categoryHint
         private const val AI_CHOICE_CANDIDATE_LIMIT = 8
     }
 }
+                                                                                                                     

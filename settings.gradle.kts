@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "DateApp"
 include(":app")
+include(":core:model")
+include(":core:network")

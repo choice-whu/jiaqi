@@ -17,7 +17,7 @@ import com.amap.api.services.poisearch.PoiSearch
 import com.example.dateapp.BuildConfig
 import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
-import com.example.dateapp.data.environment.UserLocationSnapshot
+import com.example.dateapp.core.model.UserLocationSnapshot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -31,94 +31,6 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
-data class RouteTargetRequest(
-    val title: String,
-    val category: String,
-    val displayLocation: String?,
-    val searchKeyword: String?,
-    val latitude: Double?,
-    val longitude: Double?,
-    val sourceLabel: String,
-    val tag: String?
-)
-
-enum class RouteTransportMode(
-    val label: String,
-    val emoji: String
-) {
-    WALK("\u6b65\u884c", "\uD83D\uDEB6"),
-    DRIVE("\u6253\u8f66", "\uD83D\uDE95")
-}
-
-data class TimelineRoutePlan(
-    val title: String,
-    val category: String,
-    val sourceLabel: String,
-    val tag: String?,
-    val originLabel: String,
-    val destinationLabel: String,
-    val transportMode: RouteTransportMode,
-    val durationMinutes: Int,
-    val durationLabel: String,
-    val distanceMeters: Int,
-    val distanceLabel: String,
-    val arrivalLabel: String,
-    val previewImageUrl: String?,
-    val sourceBadge: String,
-    val originLatitude: Double,
-    val originLongitude: Double,
-    val destinationLatitude: Double,
-    val destinationLongitude: Double
-)
-
-data class NearbyMallContext(
-    val name: String,
-    val distanceMeters: Int,
-    val label: String
-)
-
-data class DecisionPoiCandidate(
-    val displayName: String,
-    val routeLabel: String,
-    val routeKeyword: String,
-    val category: String,
-    val tag: String?,
-    val typeDescription: String?,
-    val address: String?,
-    val latitude: Double,
-    val longitude: Double,
-    val directDistanceMeters: Int,
-    val distanceLabel: String,
-    val isOpenNow: Boolean?,
-    val openingHours: String?,
-    val source: String = "amap_sdk_poi"
-)
-
-private data class DecisionSearchOrigin(
-    val origin: UserLocationSnapshot,
-    val sourceSuffix: String,
-    val distancePrefix: String? = null
-)
-
-data class RouteResolvedPlace(
-    val label: String,
-    val latitude: Double,
-    val longitude: Double,
-    val resolutionSource: String,
-    val directDistanceMeters: Int,
-    val isOpenNow: Boolean? = null,
-    val openingHours: String? = null
-)
-
-private data class PoiOpeningStatus(
-    val isOpenNow: Boolean?,
-    val label: String?
-)
-
-private data class CachedPoiSearch(
-    val createdAtMs: Long,
-    val pois: List<PoiItem>
-)
 
 class RoutePlanningRepository(
     context: Context,

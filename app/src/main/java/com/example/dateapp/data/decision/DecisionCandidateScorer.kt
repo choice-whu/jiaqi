@@ -1,33 +1,16 @@
 package com.example.dateapp.data.decision
 
 import com.example.dateapp.data.WuhanKnowledgeConfig
-import com.example.dateapp.data.place.PlaceConfidence
+import com.example.dateapp.core.model.PlaceConfidence
 import com.example.dateapp.data.place.PlaceResolver
-import com.example.dateapp.data.place.ResolvedPlace
-import com.example.dateapp.data.recommendation.RecommendationPreferenceProfile
-import com.example.dateapp.data.recommendation.RecommendationTraitAnalyzer
-import com.example.dateapp.data.recommendation.RecommendationTopic
-import com.example.dateapp.data.remote.AiDecisionRecommendation
-import com.example.dateapp.data.route.DecisionPoiCandidate
+import com.example.dateapp.core.model.ResolvedPlace
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
+import com.example.dateapp.core.model.RecommendationTraitAnalyzer
+import com.example.dateapp.core.model.RecommendationTopic
+import com.example.dateapp.core.model.AiDecisionRecommendation
+import com.example.dateapp.core.model.DecisionPoiCandidate
 import java.util.Locale
 import kotlin.math.roundToInt
-
-data class PersonalizationScoreBreakdown(
-    val score: Int,
-    val traits: Set<String>,
-    val eventCount: Int
-)
-
-data class StudentCoupleScoreBreakdown(
-    val transitScore: Int,
-    val classicScore: Int,
-    val surpriseScore: Int,
-    val campusScore: Int,
-    val budgetScore: Int
-) {
-    val totalScore: Int
-        get() = transitScore + classicScore + surpriseScore + campusScore + budgetScore
-}
 
 class DecisionCandidateScorer(
     private val placePolicy: DecisionPlacePolicy

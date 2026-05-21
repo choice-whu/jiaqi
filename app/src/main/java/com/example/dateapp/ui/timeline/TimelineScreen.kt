@@ -51,8 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.dateapp.data.route.RouteTransportMode
-import com.example.dateapp.data.route.TimelineRoutePlan
+import com.example.dateapp.core.model.RouteTransportMode
+import com.example.dateapp.core.model.TimelineRoutePlan
 import com.example.dateapp.ui.components.springPressScale
 import com.example.dateapp.ui.theme.DateAppTheme
 import com.example.dateapp.ui.theme.DateAppThemeDefaults

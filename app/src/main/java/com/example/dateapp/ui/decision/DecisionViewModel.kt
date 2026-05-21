@@ -7,17 +7,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.dateapp.data.WishRepository
 import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.decision.DecisionEngine
-import com.example.dateapp.data.decision.DecisionEngineCandidate
-import com.example.dateapp.data.decision.DecisionEngineRequest
+import com.example.dateapp.core.model.DecisionEngineCandidate
+import com.example.dateapp.core.model.DecisionEngineRequest
 import com.example.dateapp.data.decision.DecisionNameMatcher
-import com.example.dateapp.data.decision.DecisionWeatherProfile
+import com.example.dateapp.core.model.DecisionWeatherProfile
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
-import com.example.dateapp.data.environment.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import com.example.dateapp.data.local.WishItem
-import com.example.dateapp.data.remote.AiDecisionRecommendation
+import com.example.dateapp.core.model.AiDecisionRecommendation
 import com.example.dateapp.data.recommendation.RecommendationFeedbackStore
-import com.example.dateapp.data.recommendation.RecommendationPreferenceProfile
-import com.example.dateapp.data.recommendation.RecommendationTopic
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
+import com.example.dateapp.core.model.RecommendationTopic
 import com.example.dateapp.data.recommendation.RecommendationTopicProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,46 +34,6 @@ import android.os.SystemClock
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-
-enum class DecisionSource {
-    LOCAL,
-    AI
-}
-
-enum class DecisionMode(
-    val category: String,
-    val label: String
-) {
-    MEAL("meal", "餐厅"),
-    PLAY("play", "玩乐")
-}
-
-data class DecisionCardUiModel(
-    val id: String,
-    val localWishId: Int? = null,
-    val title: String,
-    val category: String,
-    val locationLabel: String?,
-    val routeKeyword: String?,
-    val distanceDescription: String?,
-    val tag: String?,
-    val imageUrl: String?,
-    val latitude: Double?,
-    val longitude: Double?,
-    val source: DecisionSource,
-    val sourceLabel: String,
-    val momentLabel: String,
-    val supportingText: String,
-    val contextLine: String? = null
-)
-
-data class DecisionUiState(
-    val selectedCard: DecisionCardUiModel? = null,
-    val availableCount: Int = 0,
-    val isAiSearching: Boolean = false,
-    val decisionMode: DecisionMode = DecisionMode.PLAY,
-    val savedCardIds: Set<String> = emptySet()
-)
 
 class DecisionViewModel(
     private val repository: WishRepository,
@@ -676,13 +636,13 @@ class DecisionViewModel(
         return environmentCache.getFastSnapshot()
     }
 
-    private fun com.example.dateapp.data.decision.DecisionEngineResult.toAiCard(
+    private fun com.example.dateapp.core.model.DecisionEngineResult.toAiCard(
         targetCategory: String
     ): DecisionCardUiModel {
         return cardAssembler.toAiCard(this, targetCategory)
     }
 
-    private fun com.example.dateapp.data.decision.DecisionEngineResult.toAiCards(
+    private fun com.example.dateapp.core.model.DecisionEngineResult.toAiCards(
         targetCategory: String
     ): List<DecisionCardUiModel> {
         return cardAssembler.toAiCards(this, targetCategory)

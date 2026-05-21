@@ -13,11 +13,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class WishUiState(
-    val wishItems: List<WishItem> = emptyList(),
-    val isParsing: Boolean = false
-)
-
 class WishViewModel(
     private val repository: WishRepository,
     private val aiRepository: AiRepository

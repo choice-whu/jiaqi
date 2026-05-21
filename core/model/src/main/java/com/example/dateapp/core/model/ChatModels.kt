@@ -1,6 +1,8 @@
-package com.example.dateapp.data.remote
+package com.example.dateapp.core.model
 
 import com.google.gson.annotations.SerializedName
+
+// ── AI Chat API ──
 
 data class ChatRequest(
     val model: String,
@@ -20,18 +22,11 @@ data class ChatRequest(
     val stream: Boolean = false
 )
 
-data class ChatResponseFormat(
-    val type: String
-)
+data class ChatResponseFormat(val type: String)
 
-data class ChatThinkingConfig(
-    val type: String
-)
+data class ChatThinkingConfig(val type: String)
 
-data class ChatMessage(
-    val role: String,
-    val content: String
-)
+data class ChatMessage(val role: String, val content: String)
 
 data class ChatResponse(
     val id: String? = null,
@@ -45,11 +40,22 @@ data class ChatChoice(
     val finishReason: String? = null
 )
 
+// ── Wish Parsing ──
+
 data class ParsedWish(
     val title: String,
     val category: String,
     val locationKeyword: String?
 )
+
+data class ParsedWishDto(
+    val title: String? = null,
+    val category: String? = null,
+    @SerializedName("location_keyword")
+    val locationKeyword: String? = null
+)
+
+// ── AI Decision Recommendation ──
 
 data class AiDecisionRecommendation(
     val name: String,
@@ -60,14 +66,7 @@ data class AiDecisionRecommendation(
     val intro: String?
 )
 
-internal data class ParsedWishDto(
-    val title: String? = null,
-    val category: String? = null,
-    @SerializedName("location_keyword")
-    val locationKeyword: String? = null
-)
-
-internal data class AiDecisionRecommendationDto(
+data class AiDecisionRecommendationDto(
     val name: String? = null,
     @SerializedName("display_name")
     val displayName: String? = null,
@@ -81,6 +80,15 @@ internal data class AiDecisionRecommendationDto(
     val intro: String? = null
 )
 
-internal data class AiDecisionRecommendationsDto(
+data class AiDecisionRecommendationsDto(
     val candidates: List<AiDecisionRecommendationDto>? = null
+)
+
+// ── AI internal types ──
+
+data class AiPoiChoice(
+    val index: Int,
+    val tag: String?,
+    val intro: String?,
+    val reason: String?
 )

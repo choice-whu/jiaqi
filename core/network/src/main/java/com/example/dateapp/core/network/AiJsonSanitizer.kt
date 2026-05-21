@@ -1,4 +1,4 @@
-package com.example.dateapp.data.remote
+package com.example.dateapp.core.network
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser

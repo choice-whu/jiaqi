@@ -1,61 +1,20 @@
 package com.example.dateapp.data.decision
 
 import android.util.Log
-import com.example.dateapp.data.AiPoiChoice
+import com.example.dateapp.core.model.AiPoiChoice
 import com.example.dateapp.data.AiRepository
 import com.example.dateapp.data.WuhanKnowledgeConfig
-import com.example.dateapp.data.environment.DecisionEnvironmentSnapshot
-import com.example.dateapp.data.place.PlaceConfidence
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.model.PlaceConfidence
 import com.example.dateapp.data.place.PlaceResolver
-import com.example.dateapp.data.place.ResolvedPlace
-import com.example.dateapp.data.recommendation.RecommendationPreferenceProfile
-import com.example.dateapp.data.recommendation.RecommendationTopic
-import com.example.dateapp.data.remote.AiDecisionRecommendation
-import com.example.dateapp.data.route.DecisionPoiCandidate
+import com.example.dateapp.core.model.ResolvedPlace
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
+import com.example.dateapp.core.model.RecommendationTopic
+import com.example.dateapp.core.model.AiDecisionRecommendation
+import com.example.dateapp.core.model.DecisionPoiCandidate
 import com.example.dateapp.data.route.RoutePlanningRepository
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-
-data class DecisionEngineRequest(
-    val environment: DecisionEnvironmentSnapshot,
-    val targetCategory: String,
-    val avoidNames: List<String>,
-    val currentCardName: String? = null,
-    val hardAvoidNames: List<String> = emptyList(),
-    val nearbyMallName: String? = null,
-    val useCandidateBatch: Boolean = false,
-    val preferenceProfile: RecommendationPreferenceProfile? = null,
-    val recommendationTopic: RecommendationTopic? = null
-)
-
-data class DecisionEngineResult(
-    val recommendation: AiDecisionRecommendation,
-    val resolvedPlace: ResolvedPlace,
-    val category: String,
-    val environment: DecisionEnvironmentSnapshot,
-    val weatherProfile: DecisionWeatherProfile,
-    val candidateCount: Int,
-    val attemptIndex: Int,
-    val rankedCandidates: List<DecisionEngineCandidate>,
-    val unresolvableNames: List<String> = emptyList()
-)
-
-data class DecisionEngineCandidate(
-    val recommendation: AiDecisionRecommendation,
-    val resolvedPlace: ResolvedPlace,
-    val score: Int
-)
-
-data class DecisionWeatherProfile(
-    val label: String,
-    val isRainy: Boolean,
-    val isSevere: Boolean,
-    val isHot: Boolean,
-    val isCold: Boolean,
-    val isFoggy: Boolean,
-    val isComfortableOutdoor: Boolean,
-    val mealProbabilityAdjustment: Double
-)
 
 class DecisionEngine(
     private val aiRepository: AiRepository,
@@ -132,7 +91,7 @@ class DecisionEngine(
         weatherProfile: DecisionWeatherProfile
     ): Result<List<CandidateScore>> {
         return runCatching {
-            val origin = com.example.dateapp.data.environment.UserLocationSnapshot(
+            val origin = com.example.dateapp.core.model.UserLocationSnapshot(
                 label = request.environment.userLocationLabel,
                 latitude = request.environment.latitude,
                 longitude = request.environment.longitude,

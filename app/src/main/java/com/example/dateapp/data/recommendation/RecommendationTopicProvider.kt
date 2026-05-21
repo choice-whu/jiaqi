@@ -3,28 +3,6 @@ package com.example.dateapp.data.recommendation
 import com.example.dateapp.data.WuhanKnowledgeConfig
 import kotlin.random.Random
 
-data class RecommendationTopic(
-    val id: String,
-    val category: String,
-    val label: String,
-    val promptHint: String,
-    val compactHint: String = promptHint,
-    val disallowHours: Set<Int> = emptySet(),
-    val baseWeight: Int = 10,
-    val traits: Set<String> = emptySet(),
-    val outdoorSensitive: Boolean = false,
-    val classicRomance: Boolean = false,
-    val surpriseBox: Boolean = false,
-    val campusDepth: Boolean = false
-)
-
-data class RecommendationTopicSelection(
-    val topic: RecommendationTopic,
-    val weight: Int,
-    val candidateCount: Int,
-    val cooledTopicCount: Int
-)
-
 class RecommendationTopicProvider(
     private val random: Random = Random.Default
 ) {

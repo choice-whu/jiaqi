@@ -122,9 +122,9 @@ class DecisionCardAssemblerTest {
             timeLabel: String,
             weather: String,
             locationLabel: String
-        ): com.example.dateapp.data.environment.DecisionEnvironmentSnapshot {
+        ): com.example.dateapp.core.model.DecisionEnvironmentSnapshot {
             val now = java.time.ZonedDateTime.now()
-            return com.example.dateapp.data.environment.DecisionEnvironmentSnapshot(
+            return com.example.dateapp.core.model.DecisionEnvironmentSnapshot(
                 currentTime = now,
                 currentTimeLabel = timeLabel,
                 weatherCondition = weather,

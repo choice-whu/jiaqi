@@ -32,7 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.dateapp.data.route.RouteTargetRequest
+import com.example.dateapp.core.model.RouteTargetRequest
 import com.example.dateapp.ui.decision.DecisionScreen
 import com.example.dateapp.ui.decision.DecisionViewModel
 import com.example.dateapp.ui.timeline.TimelineScreen
