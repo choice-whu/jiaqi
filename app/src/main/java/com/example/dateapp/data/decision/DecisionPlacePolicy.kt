@@ -1,11 +1,16 @@
 package com.example.dateapp.data.decision
 
-import com.example.dateapp.data.WuhanKnowledgeConfig
+import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.core.model.ResolvedPlace
 import com.example.dateapp.core.model.AiDecisionRecommendation
 import java.util.Locale
 
-class DecisionPlacePolicy {
+class DecisionPlacePolicy(
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
+) {
+
+    private val tripWorthySignals: List<String> get() = cityKnowledge.tripWorthySignals()
+    private val longPlaySignals: List<String> get() = cityKnowledge.longPlaySignals()
     fun recommendationSignalText(recommendation: AiDecisionRecommendation): String {
         return buildString {
             append(recommendation.name)
@@ -129,8 +134,6 @@ class DecisionPlacePolicy {
         private const val PLAY_DISTANCE_MISMATCH_MULTIPLIER = 4
         private const val PLAY_DISTANCE_MISMATCH_BUFFER_METERS = 3_000
 
-        private val tripWorthySignals = WuhanKnowledgeConfig.tripWorthySignals
-
         private val specialExperienceSignals = listOf(
             "diy",
             "手作",
@@ -181,9 +184,4 @@ class DecisionPlacePolicy {
             "寺",
             "古迹",
             "遗址",
-            "动物园"
-        )
-
-        private val longPlaySignals = WuhanKnowledgeConfig.longPlaySignals
-    }
-}
+           

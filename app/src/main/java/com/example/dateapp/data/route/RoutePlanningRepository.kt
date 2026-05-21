@@ -1,5 +1,6 @@
 ﻿package com.example.dateapp.data.route
 
+import com.example.dateapp.core.model.CityKnowledge
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -15,7 +16,6 @@ import com.amap.api.services.geocoder.RegeocodeResult
 import com.amap.api.services.poisearch.PoiResult
 import com.amap.api.services.poisearch.PoiSearch
 import com.example.dateapp.BuildConfig
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
 import com.example.dateapp.core.model.UserLocationSnapshot
 import kotlinx.coroutines.delay
@@ -34,11 +34,13 @@ import kotlin.math.roundToInt
 
 class RoutePlanningRepository(
     context: Context,
-    private val environmentRepository: DecisionEnvironmentRepository
+    private val environmentRepository: DecisionEnvironmentRepository,
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
 ) {
     private val appContext = context.applicationContext
     private val amapRoutePlanner = AmapRoutePlanner(appContext)
     private val fallbackEstimator = RouteFallbackEstimator()
+    private val placeCatalog = RoutePlaceCatalog(cityKnowledge)
     private val amapSearchMutex = Mutex()
     private val poiSearchCache = linkedMapOf<String, CachedPoiSearch>()
     private var lastAmapSearchAtMs: Long = 0L
@@ -119,7 +121,7 @@ class RoutePlanningRepository(
     suspend fun resolvePlaceForDecision(
         target: RouteTargetRequest,
         origin: UserLocationSnapshot,
-        currentTime: ZonedDateTime = ZonedDateTime.now(WUHAN_ZONE)
+        currentTime: ZonedDateTime = wuhanNow()
     ): RouteResolvedPlace? {
         return runCatching {
             val destination = resolveDestinationPrecisely(
@@ -164,7 +166,7 @@ class RoutePlanningRepository(
         configureAmapSearchSdk()
         val mallPois = withTimeoutOrNull(NEARBY_MALL_TOTAL_TIMEOUT_MS) {
             buildList {
-                RoutePlaceCatalog.mallSearchQueries.forEach { query ->
+                placeCatalog.mallSearchQueries.forEach { query ->
                     addAll(
                         searchPoiWithAmapSdk(
                             query = query,
@@ -181,7 +183,7 @@ class RoutePlanningRepository(
         val mall = mallPois
             .filter { poi ->
                 val distance = poi.distance
-                distance in 1..NEARBY_MALL_RADIUS_METERS && RoutePlaceCatalog.isShoppingMallPoi(poi)
+                distance in 1..NEARBY_MALL_RADIUS_METERS && placeCatalog.isShoppingMallPoi(poi)
             }
             .distinctBy { poi -> poi.title.orEmpty().trim() }
             .minByOrNull { poi -> poi.distance }
@@ -211,7 +213,7 @@ class RoutePlanningRepository(
         topicLabel: String?,
         topicHint: String?,
         origin: UserLocationSnapshot,
-        currentTime: ZonedDateTime = ZonedDateTime.now(WUHAN_ZONE),
+        currentTime: ZonedDateTime = wuhanNow(),
         avoidNames: List<String> = emptyList(),
         limit: Int = DECISION_POI_LIMIT
     ): List<DecisionPoiCandidate> {
@@ -315,7 +317,7 @@ class RoutePlanningRepository(
         target: RouteTargetRequest,
         origin: UserLocationSnapshot,
         requireOpenNow: Boolean = false,
-        currentTime: ZonedDateTime = ZonedDateTime.now(WUHAN_ZONE)
+        currentTime: ZonedDateTime = wuhanNow()
     ): RouteDestination {
         val directLatitude = target.latitude
         val directLongitude = target.longitude
@@ -349,7 +351,7 @@ class RoutePlanningRepository(
     }
 
     private fun resolveDestinationWithFallbackLandmark(target: RouteTargetRequest): RouteDestination? {
-        val entry = RoutePlaceCatalog.fallbackLandmarks.entries.firstOrNull { entry ->
+        val entry = placeCatalog.fallbackLandmarks.entries.firstOrNull { entry ->
             val keyword = entry.key
             buildDestinationMatchSeed(target).contains(keyword, ignoreCase = true)
         } ?: return null
@@ -367,7 +369,7 @@ class RoutePlanningRepository(
         target: RouteTargetRequest,
         origin: UserLocationSnapshot,
         requireOpenNow: Boolean = false,
-        currentTime: ZonedDateTime = ZonedDateTime.now(WUHAN_ZONE)
+        currentTime: ZonedDateTime = wuhanNow()
     ): RouteDestination? {
         val queries = buildDestinationQueries(target)
         var closedPrimaryDetected = false
@@ -436,7 +438,7 @@ class RoutePlanningRepository(
                 throttleAmapSearchIfNeeded()
                 val pois = suspendCancellableCoroutine { continuation ->
                     runCatching {
-                        val poiQuery = PoiSearch.Query(query, "", AMAP_CITY).apply {
+                        val poiQuery = PoiSearch.Query(query, "", amapCity()).apply {
                             this.pageSize = pageSize
                             pageNum = 0
                             cityLimit = true
@@ -498,7 +500,7 @@ class RoutePlanningRepository(
                                 override fun onRegeocodeSearched(result: RegeocodeResult?, code: Int) = Unit
                             })
                         }
-                        geocodeSearch.getFromLocationNameAsyn(GeocodeQuery(query, AMAP_CITY))
+                        geocodeSearch.getFromLocationNameAsyn(GeocodeQuery(query, amapCity()))
                     }.onFailure { throwable ->
                         if (continuation.isActive) {
                             Log.d(TAG, "route geocode source=amap_sdk query=$query exception=${throwable.message}")
@@ -676,7 +678,7 @@ class RoutePlanningRepository(
         pois: List<PoiItem>,
         target: RouteTargetRequest,
         requireOpenNow: Boolean = false,
-        currentTime: ZonedDateTime = ZonedDateTime.now(WUHAN_ZONE)
+        currentTime: ZonedDateTime = wuhanNow()
     ): PoiItem? {
         if (pois.isEmpty()) {
             return null
@@ -699,9 +701,9 @@ class RoutePlanningRepository(
         return pois
             .filter { it.latLonPoint != null }
             .filterNot(RoutePlaceCatalog::isBadDestinationPoi)
-            .filterNot { poi -> target.category == "play" && RoutePlaceCatalog.isBadPlayDestinationPoi(poi) }
+            .filterNot { poi -> target.category == "play" && placeCatalog.isBadPlayDestinationPoi(poi) }
             .filter { poi ->
-                val compatible = RoutePlaceCatalog.isPoiTypeCompatibleWithTarget(poi, targetSeed, target.category)
+                val compatible = placeCatalog.isPoiTypeCompatibleWithTarget(poi, targetSeed, target.category)
                 if (!compatible) {
                     Log.d(
                         TAG,
@@ -792,7 +794,7 @@ class RoutePlanningRepository(
             .asSequence()
             .filter { it.latLonPoint != null }
             .filter { poi ->
-                val concrete = RoutePlaceCatalog.isConcreteDecisionPoi(poi, category)
+                val concrete = placeCatalog.isConcreteDecisionPoi(poi, category)
                 if (!concrete) {
                     Log.d(
                         TAG,
@@ -802,9 +804,9 @@ class RoutePlanningRepository(
                 concrete
             }
             .filterNot(RoutePlaceCatalog::isBadDestinationPoi)
-            .filterNot { poi -> category == "play" && RoutePlaceCatalog.isBadPlayDestinationPoi(poi) }
+            .filterNot { poi -> category == "play" && placeCatalog.isBadPlayDestinationPoi(poi) }
             .filterNot { poi ->
-                val rejected = category == "meal" && RoutePlaceCatalog.isLowDateMealPoi(poi)
+                val rejected = category == "meal" && placeCatalog.isLowDateMealPoi(poi)
                 if (rejected) {
                     Log.d(TAG, "route decision_poi source=low_date_meal_reject query=$query poi=${poi.title}")
                 }
@@ -812,7 +814,7 @@ class RoutePlanningRepository(
             }
             .filterNot { poi -> isGenericPoiCandidate(poi) }
             .filter { poi ->
-                val typeCompatible = RoutePlaceCatalog.isPoiTypeCompatibleWithTarget(poi, topicSeed, category)
+                val typeCompatible = placeCatalog.isPoiTypeCompatibleWithTarget(poi, topicSeed, category)
                 if (!typeCompatible) {
                     Log.d(
                         TAG,
@@ -1053,7 +1055,7 @@ class RoutePlanningRepository(
         val type = poi.typeDes.orEmpty()
         val normalizedTitle = normalizePoiMatchText(title)
         val genericByTitle = isGenericAddressLabel(title) ||
-            genericPoiTitles.any { generic -> normalizedTitle == normalizePoiMatchText(generic) }
+            cityKnowledge.genericPoiTitles().any { generic -> normalizedTitle == normalizePoiMatchText(generic) }
         val administrative = type.contains("地名地址信息") ||
             type.contains("行政地名") ||
             type.contains("道路名") ||
@@ -1207,7 +1209,7 @@ class RoutePlanningRepository(
             }
             .filter { signal ->
                 signal.length >= 2 &&
-                    RoutePlaceCatalog.genericBrandStopWords.none { stopWord -> signal.contains(stopWord) }
+                    placeCatalog.genericBrandStopWords.none { stopWord -> signal.contains(stopWord) }
             }
             .distinct()
     }
@@ -1224,7 +1226,7 @@ class RoutePlanningRepository(
                 normalizeBranchSignal(match.groupValues[1])
             }.toList()
         }
-        val landmarkSignals = RoutePlaceCatalog.fallbackLandmarks.keys.filter { keyword ->
+        val landmarkSignals = placeCatalog.fallbackLandmarks.keys.filter { keyword ->
             texts.any { it.contains(keyword) }
         }
         return (bracketSignals + middleDotSignals + landmarkSignals)
@@ -1477,7 +1479,7 @@ class RoutePlanningRepository(
         sourceBadge: String,
         previewImageUrl: String?
     ): TimelineRoutePlan {
-        val arrivalTime = ZonedDateTime.now(WUHAN_ZONE)
+        val arrivalTime = wuhanNow()
             .plusMinutes(durationMinutes.toLong())
             .format(ARRIVAL_FORMATTER)
 
@@ -1524,7 +1526,7 @@ class RoutePlanningRepository(
 
         val matchSeed = buildDestinationMatchSeed(target)
 
-        RoutePlaceCatalog.fallbackLandmarks.entries.firstOrNull { entry ->
+        placeCatalog.fallbackLandmarks.entries.firstOrNull { entry ->
             val keyword = entry.key
             matchSeed.contains(keyword, ignoreCase = true)
         }?.let { entry ->
@@ -1538,9 +1540,9 @@ class RoutePlanningRepository(
         }
 
         val categoryFallback = if (target.category == "meal") {
-            RoutePlaceCatalog.fallbackLandmarks["江汉路"]
+            placeCatalog.fallbackLandmarks["江汉路"]
         } else {
-            RoutePlaceCatalog.fallbackLandmarks["东湖"]
+            placeCatalog.fallbackLandmarks["东湖"]
         }
         if (categoryFallback != null) {
             return RouteDestination(
@@ -1581,7 +1583,6 @@ class RoutePlanningRepository(
 
     companion object {
         private const val TAG = "RoutePlanning"
-        private val AMAP_CITY = WuhanKnowledgeConfig.AMAP_CITY
         private const val POI_SEARCH_RADIUS_METERS = 50_000
         private const val POI_PAGE_SIZE = 10
         private const val POI_SEARCH_TIMEOUT_MS = 8_000L
@@ -1605,7 +1606,6 @@ class RoutePlanningRepository(
         private const val AMAP_SEARCH_SOCKET_TIMEOUT_MS = 10_000
         private const val MIN_ROUTE_DISTANCE_KM = 0.08
         private const val PRIMARY_POI_ALIAS_EXTRA_CHARS = 3
-        private val WUHAN_ZONE = WuhanKnowledgeConfig.zoneId
         private val ARRIVAL_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
         private val weakPoiMatchSignals = setOf(
             "公园",
@@ -1620,7 +1620,6 @@ class RoutePlanningRepository(
             "散步",
             "打卡"
         )
-        private val genericPoiTitles = WuhanKnowledgeConfig.genericPoiTitles
         private val genericPoiTypeKeywords = listOf(
             "行政地名",
             "区县级地名",
@@ -1629,18 +1628,24 @@ class RoutePlanningRepository(
             "普通地名",
             "商圈"
         )
-        private val emergencyOrigin = UserLocationSnapshot(
-            label = WuhanKnowledgeConfig.EMERGENCY_LABEL,
-            latitude = WuhanKnowledgeConfig.EMERGENCY_LAT,
-            longitude = WuhanKnowledgeConfig.EMERGENCY_LNG,
-            source = "route_origin_fallback"
-        )
-        private val hudaMixcDiningCenter = UserLocationSnapshot(
-            label = WuhanKnowledgeConfig.HUDA_MIXC_LABEL,
-            latitude = WuhanKnowledgeConfig.HUDA_MIXC_LAT,
-            longitude = WuhanKnowledgeConfig.HUDA_MIXC_LNG,
-            source = "huda_mixc_dining_anchor"
-        )
 
     }
-}
+
+    private fun amapCity(): String = cityKnowledge.amapCity
+    private fun wuhanNow(): ZonedDateTime = ZonedDateTime.now(cityKnowledge.timezone)
+    private val emergencyOrigin: UserLocationSnapshot by lazy {
+        val loc = cityKnowledge.emergencyLocation()
+        UserLocationSnapshot(
+            label = loc.label ?: "后备位置",
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+            source = "route_origin_fallback"
+        )
+    }
+    private val hudaMixcDiningCenter: UserLocationSnapshot by lazy {
+        val loc = cityKnowledge.diningCenterLocation()
+        UserLocationSnapshot(
+            label = loc.label ?: "餐饮中心",
+            latitude = loc.latitude,
+            longitude = loc.longitude,
+       

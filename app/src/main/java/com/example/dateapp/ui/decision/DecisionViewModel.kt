@@ -1,11 +1,11 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.CityKnowledge
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.dateapp.data.WishRepository
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.decision.DecisionEngine
 import com.example.dateapp.core.model.DecisionEngineCandidate
 import com.example.dateapp.core.model.DecisionEngineRequest
@@ -40,7 +40,8 @@ class DecisionViewModel(
     private val decisionEngine: DecisionEngine,
     private val environmentRepository: DecisionEnvironmentRepository,
     private val recommendationFeedbackStore: RecommendationFeedbackStore,
-    private val recommendationTopicProvider: RecommendationTopicProvider
+    private val recommendationTopicProvider: RecommendationTopicProvider,
+    private val cityKnowledge: CityKnowledge
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DecisionUiState())
@@ -50,6 +51,7 @@ class DecisionViewModel(
     private val environmentCache = DecisionEnvironmentCache(
         environmentRepository = environmentRepository,
         decisionWeatherLabelProvider = { snapshot -> decisionEngine.buildWeatherProfile(snapshot).label },
+        cityKnowledge = cityKnowledge,
         fastTimeoutMs = ENVIRONMENT_TIMEOUT_MS,
         memoryTtlMs = VIEWMODEL_ENVIRONMENT_CACHE_TTL_MS,
         fallbackTtlMs = FALLBACK_ENVIRONMENT_CACHE_TTL_MS
@@ -59,9 +61,10 @@ class DecisionViewModel(
     private val recentAiCards = ArrayDeque<DecisionCardUiModel>()
     private val readyPool = DecisionReadyPool(
         maxQueueSize = ACTIVE_CATEGORY_CACHE_TARGET,
-        ttlMs = AI_CACHE_TTL_MS
+        ttlMs = AI_CACHE_TTL_MS,
+        cityKnowledge = cityKnowledge
     )
-    private val cardAssembler = DecisionCardAssembler()
+    private val cardAssembler = DecisionCardAssembler(cityKnowledge = cityKnowledge)
     private val fallbackHandler = DecisionFallbackHandler(
         decisionEngine = decisionEngine,
         feedbackStore = recommendationFeedbackStore,
@@ -792,7 +795,6 @@ class DecisionViewModel(
         private const val RECENT_TOPIC_MEMORY = 4
         private const val RECENT_AI_CARD_POOL_SIZE = 8
 
-        private val appZoneId = WuhanKnowledgeConfig.zoneId
         private val shortTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
         private val demoWishTemplates = listOf(
@@ -830,7 +832,8 @@ class DecisionViewModel(
             decisionEngine: DecisionEngine,
             environmentRepository: DecisionEnvironmentRepository,
             recommendationFeedbackStore: RecommendationFeedbackStore,
-            recommendationTopicProvider: RecommendationTopicProvider
+            recommendationTopicProvider: RecommendationTopicProvider,
+            cityKnowledge: CityKnowledge
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -843,10 +846,4 @@ class DecisionViewModel(
                         decisionEngine = decisionEngine,
                         environmentRepository = environmentRepository,
                         recommendationFeedbackStore = recommendationFeedbackStore,
-                        recommendationTopicProvider = recommendationTopicProvider
-                    ) as T
-                }
-            }
-        }
-    }
-}
+                   

@@ -1,7 +1,7 @@
 package com.example.dateapp.data.route
 
+import com.example.dateapp.core.model.CityKnowledge
 import com.amap.api.services.core.PoiItem
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import java.util.Locale
 
 data class LandmarkCoordinate(
@@ -9,7 +9,7 @@ data class LandmarkCoordinate(
     val longitude: Double
 )
 
-object RoutePlaceCatalog {
+class RoutePlaceCatalog(private val cityKnowledge: CityKnowledge) {
     val mallSearchQueries = listOf(
         "购物中心",
         "商场",
@@ -206,7 +206,7 @@ object RoutePlaceCatalog {
         "商场",
         "商业中心",
         "mall"
-    ) + WuhanKnowledgeConfig.mallKeywords
+    ) + cityKnowledge.mallKeywords()
 
     private val mallGenericKeywords = listOf(
         "百货",
@@ -839,7 +839,7 @@ object RoutePlaceCatalog {
         "商业中心",
         "百货",
         "mall"
-    ) + WuhanKnowledgeConfig.mallKeywords
+    ) + cityKnowledge.mallKeywords()
 
     private val mallPlayPoiKeywords = listOf(
         "购物中心",
@@ -1063,7 +1063,4 @@ object RoutePlaceCatalog {
         "自选",
         "盖饭",
         "盒饭",
-        "便利店",
-        "食堂"
-    )
-}
+     

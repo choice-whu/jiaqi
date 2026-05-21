@@ -1,15 +1,18 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.CityKnowledge
 import android.os.SystemClock
 import android.util.Log
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.decision.DecisionNameMatcher
 import java.util.Locale
 
 class DecisionReadyPool(
     private val maxQueueSize: Int,
     private val ttlMs: Long
+,
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
 ) {
+    private val tripWorthyPlayKeywords: List<String> get() = cityKnowledge.tripWorthySignals()
     private val queues = mutableMapOf(
         DecisionMode.MEAL.category to ArrayDeque<CachedAiCard>(),
         DecisionMode.PLAY.category to ArrayDeque<CachedAiCard>()
@@ -217,7 +220,6 @@ class DecisionReadyPool(
             "批发部"
         )
 
-        private val tripWorthyPlayKeywords = WuhanKnowledgeConfig.tripWorthySignals
 
         private val afternoonFunctionalMealKeywords = listOf(
             "小吃",

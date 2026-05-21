@@ -1,7 +1,7 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.CityKnowledge
 import android.os.SystemClock
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.data.environment.DecisionEnvironmentRepository
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import kotlinx.coroutines.withTimeoutOrNull
@@ -11,10 +11,12 @@ import java.time.format.DateTimeFormatter
 class DecisionEnvironmentCache(
     private val environmentRepository: DecisionEnvironmentRepository,
     private val decisionWeatherLabelProvider: (DecisionEnvironmentSnapshot) -> String,
+    private val cityKnowledge: CityKnowledge,
     private val fastTimeoutMs: Long,
     private val memoryTtlMs: Long,
     private val fallbackTtlMs: Long
 ) {
+    private val appZoneId = cityKnowledge.timezone
     private var cachedSnapshot: DecisionEnvironmentSnapshot? = null
     private var capturedAtMs: Long = 0L
 
@@ -90,7 +92,4 @@ class DecisionEnvironmentCache(
     }
 
     companion object {
-        private val appZoneId = WuhanKnowledgeConfig.zoneId
-        private val fullTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-    }
-}
+        private val fullTimeFormatter = DateTimeFormat

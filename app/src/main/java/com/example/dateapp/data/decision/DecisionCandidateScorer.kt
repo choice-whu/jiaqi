@@ -1,6 +1,6 @@
 package com.example.dateapp.data.decision
 
-import com.example.dateapp.data.WuhanKnowledgeConfig
+import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.core.model.PlaceConfidence
 import com.example.dateapp.data.place.PlaceResolver
 import com.example.dateapp.core.model.ResolvedPlace
@@ -13,7 +13,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class DecisionCandidateScorer(
-    private val placePolicy: DecisionPlacePolicy
+    private val placePolicy: DecisionPlacePolicy,
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
 ) {
     fun buildBaseScore(
         timeScore: Int,
@@ -111,17 +112,7 @@ class DecisionCandidateScorer(
             append(resolvedPlace.source)
         }.lowercase(Locale.ROOT)
 
-        val specialtySnackScore = if (WuhanKnowledgeConfig.specialtySnacks.any(text::contains)) {
-            2
-        } else {
-            0
-        }
-
-        return when {
-            text.contains("huda_mixc") -> 8 + specialtySnackScore
-            WuhanKnowledgeConfig.hubuCoreAreas.any(text::contains) -> 4 + specialtySnackScore
-            else -> specialtySnackScore
-        }
+        return cityKnowledge.diningAreaBonus(text)
     }
 
     fun poiTypeReliabilityScore(
@@ -139,7 +130,7 @@ class DecisionCandidateScorer(
                 typeText.contains("火锅") || typeText.contains("烧烤") -> 2
                 typeText.contains("餐饮服务") -> 1
                 else -> 0
-            } + if ((WuhanKnowledgeConfig.mallKeywords + WuhanKnowledgeConfig.hubuCoreAreas.take(2)).any(nameText::contains)) 1 else 0
+            } + if (cityKnowledge.mallKeywords().any(nameText::contains) || cityKnowledge.isCoreArea(nameText)) 1 else 0
         }
 
         return 0
@@ -285,8 +276,8 @@ class DecisionCandidateScorer(
         request: DecisionEngineRequest
     ): Int {
         val distance = resolvedPlace.directDistanceMeters ?: return 0
-        val transitFriendly = containsAny(text, *WuhanKnowledgeConfig.transitKeywords.toTypedArray())
-        val remoteSignal = WuhanKnowledgeConfig.isRemoteDistrict(text)
+        val transitFriendly = containsAny(text, *cityKnowledge.transitKeywords().toTypedArray())
+        val remoteSignal = cityKnowledge.isRemoteDistrict(text)
         val weekendLongTrip = request.environment.currentTime.dayOfWeek.value >= 6 &&
             category == "play" &&
             placePolicy.isTripWorthyPlayDestination(resolvedPlace)
@@ -380,12 +371,7 @@ class DecisionCandidateScorer(
         category: String,
         text: String
     ): Int {
-        val coreAreaScore = when {
-            WuhanKnowledgeConfig.whuCoreAreas.any(text::contains) -> 5
-            WuhanKnowledgeConfig.hubuCoreAreas.any(text::contains) -> 5
-            WuhanKnowledgeConfig.cityCoreAreas.any(text::contains) -> 3
-            else -> 0
-        }
+        val coreAreaScore = cityKnowledge.coreAreaBonus(text)
         val hiddenGemScore = if (containsAny(text, "私房", "小馆", "主理人", "小店", "地下", "livehouse", "画廊", "工作室")) {
             2
         } else {
@@ -399,8 +385,8 @@ class DecisionCandidateScorer(
         category: String,
         text: String
     ): Int {
-        val studentFriendly = WuhanKnowledgeConfig.studentFriendlyChains.any(text::contains)
-        val luxuryTrap = WuhanKnowledgeConfig.luxuryTraps.any(text::contains)
+        val studentFriendly = cityKnowledge.isStudentFriendlyChain(text)
+        val luxuryTrap = cityKnowledge.isLuxuryTrap(text)
         return when {
             luxuryTrap -> -8
             category == "meal" && studentFriendly -> 1
@@ -597,3 +583,4 @@ class DecisionCandidateScorer(
         private const val REMOTE_SIGNAL_DISTANCE_METERS = 8_000
     }
 }
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        

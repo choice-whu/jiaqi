@@ -1,6 +1,6 @@
 package com.example.dateapp.ui.decision
 
-import com.example.dateapp.data.WuhanKnowledgeConfig
+import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.data.local.WishItem
 import com.example.dateapp.core.model.DecisionEngineCandidate
 import com.example.dateapp.core.model.DecisionEngineResult
@@ -13,8 +13,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class DecisionCardAssembler(
-    private val zoneId: ZoneId = WuhanKnowledgeConfig.zoneId
+    private val cityKnowledge: CityKnowledge
 ) {
+    private val zoneId: ZoneId = cityKnowledge.timezone
     private val shortTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
     fun currentHour(): Int = ZonedDateTime.now(zoneId).hour
@@ -245,7 +246,4 @@ class DecisionCardAssembler(
             vararg keywords: String
         ): Boolean {
             val normalizedText = text.lowercase(Locale.ROOT)
-            return keywords.any(normalizedText::contains)
-        }
-    }
-}
+            return keywords.any(

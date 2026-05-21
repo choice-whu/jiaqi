@@ -1,9 +1,9 @@
 package com.example.dateapp.data.decision
 
+import com.example.dateapp.core.model.CityKnowledge
 import android.util.Log
 import com.example.dateapp.core.model.AiPoiChoice
 import com.example.dateapp.data.AiRepository
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import com.example.dateapp.core.model.PlaceConfidence
 import com.example.dateapp.data.place.PlaceResolver
@@ -20,8 +20,9 @@ class DecisionEngine(
     private val aiRepository: AiRepository,
     private val placeResolver: PlaceResolver,
     private val routePlanningRepository: RoutePlanningRepository,
-    private val placePolicy: DecisionPlacePolicy = DecisionPlacePolicy(),
-    private val candidateScorer: DecisionCandidateScorer = DecisionCandidateScorer(placePolicy)
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge,
+    private val placePolicy: DecisionPlacePolicy = DecisionPlacePolicy(cityKnowledge),
+    private val candidateScorer: DecisionCandidateScorer = DecisionCandidateScorer(placePolicy, cityKnowledge)
 ) {
 
     suspend fun generateAiDecision(request: DecisionEngineRequest): Result<DecisionEngineResult> {
@@ -716,7 +717,7 @@ class DecisionEngine(
         }
 
         if (category == "play") {
-            val obviousDefaultSignals = WuhanKnowledgeConfig.aiAvoidDefaultSignals.any(normalizedName::contains)
+            val obviousDefaultSignals = cityKnowledge.aiAvoidSignals().any(normalizedName::contains)
             if (obviousDefaultSignals) {
                 return true
             }

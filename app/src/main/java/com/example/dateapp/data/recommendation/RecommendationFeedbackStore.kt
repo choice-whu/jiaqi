@@ -1,15 +1,18 @@
 package com.example.dateapp.data.recommendation
+import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.core.model.RecommendationTraitAnalyzer
 
 import android.content.Context
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.ui.decision.NameTrackerStore
 import java.time.Instant
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class RecommendationFeedbackStore(context: Context) : NameTrackerStore {
+class RecommendationFeedbackStore(
+    context: Context,
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
+) : NameTrackerStore {
 
     private val prefs = context.applicationContext.getSharedPreferences(
         PREFS_NAME,
@@ -189,7 +192,7 @@ class RecommendationFeedbackStore(context: Context) : NameTrackerStore {
     private fun eventTimeSlot(timestamp: Long): String {
         val hour = Instant
             .ofEpochMilli(timestamp)
-            .atZone(APP_ZONE_ID)
+            .atZone(appZoneId)
             .hour
         return RecommendationTraitAnalyzer.timeSlotForHour(hour)
     }
@@ -398,7 +401,9 @@ class RecommendationFeedbackStore(context: Context) : NameTrackerStore {
         private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
         private const val POSITIVE_TRAIT_THRESHOLD = 4
         private const val NEGATIVE_TRAIT_THRESHOLD = -4
-        private val APP_ZONE_ID = WuhanKnowledgeConfig.zoneId
         private val TIME_SLOT_ORDER = listOf("morning", "midday", "afternoon", "evening", "late_night")
     }
+
+    private val appZoneId = cityKnowledge.timezone
 }
+       

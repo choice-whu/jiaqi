@@ -1,5 +1,6 @@
 package com.example.dateapp.data.environment
 
+import com.example.dateapp.core.model.CityKnowledge
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -12,7 +13,6 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.example.dateapp.data.location.LocationHelper
-import com.example.dateapp.data.WuhanKnowledgeConfig
 import com.example.dateapp.core.network.WeatherApiService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +28,8 @@ import kotlin.coroutines.resume
 
 class DecisionEnvironmentRepository(
     private val appContext: Context,
-    private val weatherApiService: WeatherApiService
+    private val weatherApiService: WeatherApiService,
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
 ) {
 
     private var cachedLocationSnapshot: UserLocationSnapshot? = null
@@ -505,16 +506,17 @@ class DecisionEnvironmentRepository(
         private const val environmentCacheTtlMillis = 2 * 60 * 1000L
         private const val fallbackEnvironmentCacheTtlMillis = 8_000L
         private const val weatherCacheTtlMillis = 45 * 60 * 1000L
+    }
 
-        private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-        private val wuhanZone = WuhanKnowledgeConfig.zoneId
-        private const val currentLocationLabel = "\u5f53\u524d\u4f4d\u7f6e\u9644\u8fd1"
-
-        private val fallbackLocation = LocationSnapshot(
-            label = WuhanKnowledgeConfig.EMERGENCY_LABEL,
-            latitude = WuhanKnowledgeConfig.EMERGENCY_LAT,
-            longitude = WuhanKnowledgeConfig.EMERGENCY_LNG,
+    private val wuhanZone = cityKnowledge.timezone
+    private val fallbackLocation: LocationSnapshot by lazy {
+        val loc = cityKnowledge.emergencyLocation()
+        LocationSnapshot(
+            label = loc.label ?: "\u540e\u5907\u4f4d\u7f6e",
+            latitude = loc.latitude,
+            longitude = loc.longitude,
             source = "wuda_huda_midpoint_fallback"
         )
     }
 }
+                                                                                                                                                       

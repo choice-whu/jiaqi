@@ -1,9 +1,10 @@
 package com.example.dateapp.data.recommendation
 
-import com.example.dateapp.data.WuhanKnowledgeConfig
+import com.example.dateapp.core.model.CityKnowledge
 import kotlin.random.Random
 
 class RecommendationTopicProvider(
+    private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge,
     private val random: Random = Random.Default
 ) {
     fun pickTopic(
@@ -364,7 +365,7 @@ class RecommendationTopicProvider(
                 id = "tufting_diy",
                 category = "play",
                 label = "Tufting簇绒",
-                promptHint = "推荐${WuhanKnowledgeConfig.CITY}真实簇绒/地毯DIY工作室，店名要具体，适合情侣一起做成品。",
+                promptHint = "推荐${cityKnowledge.cityName}真实簇绒/地毯DIY工作室，店名要具体，适合情侣一起做成品。",
                 baseWeight = 15,
                 traits = setOf("craft")
             ),
@@ -648,8 +649,8 @@ class RecommendationTopicProvider(
             RecommendationTopic(
                 id = "local_snack",
                 category = "meal",
-                label = "${WuhanKnowledgeConfig.CITY}本地小吃",
-                promptHint = "推荐具体${WuhanKnowledgeConfig.CITY}小吃店，如热干面、豆皮、汤包、牛肉粉、烧麦，但要近且真实。",
+                label = "${cityKnowledge.cityName}本地小吃",
+                promptHint = "推荐具体${cityKnowledge.cityName}小吃店，如热干面、豆皮、汤包、牛肉粉、烧麦，但要近且真实。",
                 campusDepth = true
             ),
             RecommendationTopic(
@@ -678,8 +679,8 @@ class RecommendationTopicProvider(
                 category = "meal",
                 label = "学生友好连锁",
                 promptHint = "推荐老乡鸡、尊宝比萨、袁记云饺、塔斯汀等学生友好、真实可达、不容易踩雷的连锁或轻松小店，优先" +
-                    WuhanKnowledgeConfig.HUBU_SHORT + "-" + WuhanKnowledgeConfig.mallKeywords.first() +
-                    "、徐东、" + WuhanKnowledgeConfig.whuCoreAreas.first() + "。",
+                    cityKnowledge.secondaryUniversityShort + "-" + cityKnowledge.mallKeywords().first() +
+                    "、徐东、" + cityKnowledge.primaryAreaName + "。",
                 baseWeight = 8,
                 traits = setOf("student_chain"),
                 campusDepth = true
@@ -693,3 +694,4 @@ class RecommendationTopicProvider(
         )
     }
 }
+                  
