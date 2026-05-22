@@ -11,6 +11,7 @@ class DecisionPlacePolicy(
 
     private val tripWorthySignals: List<String> get() = cityKnowledge.tripWorthySignals()
     private val longPlaySignals: List<String> get() = cityKnowledge.longPlaySignals()
+
     fun recommendationSignalText(recommendation: AiDecisionRecommendation): String {
         return buildString {
             append(recommendation.name)
@@ -184,4 +185,8 @@ class DecisionPlacePolicy(
             "画廊",
             "寺",
             "古迹",
-        
+            "遗址",
+            "动物园"
+        )
+    }
+}

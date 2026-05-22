@@ -123,4 +123,6 @@ class PlaceResolver(
 
     companion object {
         private const val TAG = "PlaceResolver"
-        private const val DEFAUL
+        private const val DEFAULT_RESOLUTION_TIMEOUT_MS = 2_400L
+    }
+}

@@ -342,11 +342,12 @@ class RecommendationTopicProvider(
         private const val CAMPUS_DEPTH_BASE_BOOST = 4
         private const val RECENT_OUTDOOR_TOPIC_WINDOW = 2
         private const val OUTDOOR_STREAK_PENALTY = 6
+    }
 
-        private val nightOnlyHours = (5..16).toSet()
-        private val eveningOnlyHours = (5..15).toSet()
+    private val nightOnlyHours = (5..16).toSet()
+    private val eveningOnlyHours = (5..15).toSet()
 
-        val playTopics = listOf(
+    private val playTopics = listOf(
             RecommendationTopic(
                 id = "craft_workshop",
                 category = "play",
@@ -691,4 +692,9 @@ class RecommendationTopicProvider(
             ),
             RecommendationTopic(
                 id = "light_food",
-        
+                category = "meal",
+                label = "轻食/茶馆",
+                promptHint = "推荐轻食沙拉、茶馆、新中式茶饮或安静好坐的小店。"
+            )
+        )
+    }

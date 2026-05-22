@@ -943,4 +943,8 @@ class DecisionEngine(
         private const val BACKGROUND_AI_POLISH_LIMIT = 2
         private const val BACKGROUND_CANDIDATE_LIMIT = 2
         private const val FRONT_CANDIDATE_LIMIT = 5
-    
+        private const val FRONT_MIN_DISPLAY_SCORE = 12
+        private const val PERSONALIZATION_REJECTION_THRESHOLD = -8
+        private const val STUDENT_COUPLE_REJECTION_THRESHOLD = -11
+    }
+}

@@ -92,4 +92,6 @@ class DecisionEnvironmentCache(
     }
 
     companion object {
-        private val fullTimeFormatter = DateTimeFormat
+        private val fullTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    }
+}

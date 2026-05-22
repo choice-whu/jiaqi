@@ -1,11 +1,15 @@
 package com.example.dateapp.core.domain
 
 import com.example.dateapp.core.model.CityKnowledge
+import com.example.dateapp.core.model.DecisionEngineRequest
+import com.example.dateapp.core.model.DecisionWeatherProfile
+import com.example.dateapp.core.model.PersonalizationScoreBreakdown
 import com.example.dateapp.core.model.PlaceConfidence
 import com.example.dateapp.core.model.ResolvedPlace
 import com.example.dateapp.core.model.RecommendationPreferenceProfile
 import com.example.dateapp.core.model.RecommendationTraitAnalyzer
 import com.example.dateapp.core.model.RecommendationTopic
+import com.example.dateapp.core.model.StudentCoupleScoreBreakdown
 import com.example.dateapp.core.model.AiDecisionRecommendation
 import com.example.dateapp.core.model.DecisionPoiCandidate
 import java.util.Locale
@@ -583,4 +587,3 @@ class DecisionCandidateScorer(
         private const val REMOTE_SIGNAL_DISTANCE_METERS = 8_000
     }
 }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             

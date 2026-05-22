@@ -1063,4 +1063,7 @@ class RoutePlaceCatalog(private val cityKnowledge: CityKnowledge) {
         "自选",
         "盖饭",
         "盒饭",
-     
+        "便利店",
+        "食堂"
+    )
+}

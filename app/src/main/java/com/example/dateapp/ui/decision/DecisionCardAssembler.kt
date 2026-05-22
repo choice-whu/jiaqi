@@ -246,4 +246,7 @@ class DecisionCardAssembler(
             vararg keywords: String
         ): Boolean {
             val normalizedText = text.lowercase(Locale.ROOT)
-            return keywords.any(
+            return keywords.any(normalizedText::contains)
+        }
+    }
+}
