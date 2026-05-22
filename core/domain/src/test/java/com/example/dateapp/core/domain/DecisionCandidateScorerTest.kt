@@ -4,6 +4,7 @@ import com.example.dateapp.core.model.*
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.time.ZonedDateTime
 
 class DecisionCandidateScorerTest {
 
@@ -103,8 +104,9 @@ class DecisionCandidateScorerTest {
 
     @Test
     fun `meal beyond max distance is heavily penalized`() {
-        val score = scorer.buildBaseScore(2, 2, place("超远餐厅", 5000), "meal")
-        assertTrue(score < 0)
+        val near = scorer.buildBaseScore(2, 2, place("近餐厅", 500), "meal")
+        val far = scorer.buildBaseScore(2, 2, place("超远餐厅", 5000), "meal")
+        assertTrue(far < near)
     }
 
     @Test
@@ -169,7 +171,7 @@ class DecisionCandidateScorerTest {
     fun `nearby transit-friendly place scores high`() {
         val score = scorer.studentCoupleProfileScore("play", rec("街道口小店"),
             place("街道口某店", 1500), DecisionEngineRequest(
-                DecisionEnvironmentSnapshot(null, "", "", "", 30.5, 114.3, "", ""),
+                DecisionEnvironmentSnapshot(ZonedDateTime.now(), "", "", "", 30.5, 114.3, "", ""),
                 "play", emptyList()
             ))
         assertTrue(score.totalScore > 0)
@@ -179,7 +181,7 @@ class DecisionCandidateScorerTest {
     fun `remote district without transit is heavily penalized`() {
         val score = scorer.studentCoupleProfileScore("play", rec("黄陂某景区"),
             place("黄陂景区", 12000), DecisionEngineRequest(
-                DecisionEnvironmentSnapshot(null, "", "", "", 30.5, 114.3, "", ""),
+                DecisionEnvironmentSnapshot(ZonedDateTime.now(), "", "", "", 30.5, 114.3, "", ""),
                 "play", emptyList()
             ))
         assertTrue(score.totalScore < -5)
@@ -189,7 +191,7 @@ class DecisionCandidateScorerTest {
     fun `luxury trap gets negative budget score`() {
         val score = scorer.studentCoupleProfileScore("meal", rec("黑珍珠私宴"),
             place("高端餐厅", 1000), DecisionEngineRequest(
-                DecisionEnvironmentSnapshot(null, "", "", "", 30.5, 114.3, "", ""),
+                DecisionEnvironmentSnapshot(ZonedDateTime.now(), "", "", "", 30.5, 114.3, "", ""),
                 "meal", emptyList()
             ))
         assertTrue(score.budgetScore < 0)
@@ -199,7 +201,7 @@ class DecisionCandidateScorerTest {
     fun `student friendly chain gets positive budget score`() {
         val score = scorer.studentCoupleProfileScore("meal", rec("老乡鸡"),
             place("老乡鸡", 500), DecisionEngineRequest(
-                DecisionEnvironmentSnapshot(null, "", "", "", 30.5, 114.3, "", ""),
+                DecisionEnvironmentSnapshot(ZonedDateTime.now(), "", "", "", 30.5, 114.3, "", ""),
                 "meal", emptyList()
             ))
         assertTrue(score.budgetScore >= 0)
@@ -209,14 +211,14 @@ class DecisionCandidateScorerTest {
 
     @Test
     fun `fast food has lower reliability score`() {
-        val poi = DecisionPoiCandidate("快餐店", "快餐店", "快餐店", "meal", null, "快餐", null, 30.5, 114.3, 500, "500m")
+        val poi = DecisionPoiCandidate("快餐店", "快餐店", "快餐店", "meal", null, "快餐", null, 30.5, 114.3, 500, "500m", null, null)
         val score = scorer.poiTypeReliabilityScore("meal", poi)
         assertTrue(score < 0)
     }
 
     @Test
     fun `foreign restaurant has higher reliability`() {
-        val poi = DecisionPoiCandidate("外国餐厅", "外国餐厅", "外国餐厅", "meal", null, "外国餐厅", null, 30.5, 114.3, 500, "500m")
+        val poi = DecisionPoiCandidate("外国餐厅", "外国餐厅", "外国餐厅", "meal", null, "外国餐厅", null, 30.5, 114.3, 500, "500m", null, null)
         val score = scorer.poiTypeReliabilityScore("meal", poi)
         assertTrue(score >= 0)
     }

@@ -13,3 +13,4 @@ signingReport.txt
 prd_extracted.txt
 .claude/
 .claude/
+**/build/

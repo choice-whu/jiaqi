@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     kotlin("jvm")
-    kotlin("plugin.serialization") version "2.2.21"
+    kotlin("plugin.serialization")
     application
 }
 
@@ -19,6 +19,10 @@ fun readLocalProperty(name: String, defaultValue: String = ""): String {
 
 application {
     mainClass.set("com.example.dateapp.backend.ApplicationKt")
+}
+
+kotlin {
+    jvmToolchain(17)
 }
 
 java {

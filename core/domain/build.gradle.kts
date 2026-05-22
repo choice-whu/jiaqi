@@ -1,5 +1,9 @@
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.2.21"
+    id("org.jetbrains.kotlin.jvm")
+}
+
+kotlin {
+    jvmToolchain(17)
 }
 
 java {
@@ -9,4 +13,5 @@ java {
 
 dependencies {
     implementation(project(":core:model"))
+    testImplementation("junit:junit:4.13.2")
 }
