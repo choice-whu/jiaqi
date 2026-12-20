@@ -1,5 +1,11 @@
-﻿package com.example.dateapp.data.route
+package com.example.dateapp.data.route
 
+import com.example.dateapp.core.model.DecisionPoiCandidate
+import com.example.dateapp.core.model.NearbyMallContext
+import com.example.dateapp.core.model.RouteResolvedPlace
+import com.example.dateapp.core.model.RouteTargetRequest
+import com.example.dateapp.core.model.RouteTransportMode
+import com.example.dateapp.core.model.TimelineRoutePlan
 import com.example.dateapp.core.model.CityKnowledge
 import android.content.Context
 import android.os.SystemClock
@@ -42,6 +48,9 @@ class RoutePlanningRepository(
     private val fallbackEstimator = RouteFallbackEstimator()
     private val placeCatalog = RoutePlaceCatalog(cityKnowledge)
     private val amapSearchMutex = Mutex()
+    private data class CachedPoiSearch(val createdAtMs: Long, val pois: List<PoiItem>)
+    private data class PoiOpeningStatus(val isOpenNow: Boolean?, val label: String?)
+    private data class DecisionSearchOrigin(val origin: UserLocationSnapshot, val sourceSuffix: String, val distancePrefix: String? = null)
     private val poiSearchCache = linkedMapOf<String, CachedPoiSearch>()
     private var lastAmapSearchAtMs: Long = 0L
 
@@ -235,8 +244,8 @@ class RoutePlanningRepository(
         )
 
         val candidates = mutableListOf<DecisionPoiCandidate>()
-        queries.forEach { query ->
-            searchOrigins.forEach { searchOrigin ->
+        search@ for (query in queries) {
+            for (searchOrigin in searchOrigins) {
                 val pois = searchPoiWithAmapSdk(
                     query = query,
                     origin = searchOrigin.origin,
@@ -257,7 +266,7 @@ class RoutePlanningRepository(
                     distancePrefix = searchOrigin.distancePrefix
                 )
                 if (candidates.distinctBy { normalizePoiMatchText(it.displayName) }.size >= limit) {
-                    return@forEach
+                    break@search
                 }
             }
         }
@@ -700,7 +709,7 @@ class RoutePlanningRepository(
 
         return pois
             .filter { it.latLonPoint != null }
-            .filterNot(RoutePlaceCatalog::isBadDestinationPoi)
+            .filterNot(placeCatalog::isBadDestinationPoi)
             .filterNot { poi -> target.category == "play" && placeCatalog.isBadPlayDestinationPoi(poi) }
             .filter { poi ->
                 val compatible = placeCatalog.isPoiTypeCompatibleWithTarget(poi, targetSeed, target.category)
@@ -803,7 +812,7 @@ class RoutePlanningRepository(
                 }
                 concrete
             }
-            .filterNot(RoutePlaceCatalog::isBadDestinationPoi)
+            .filterNot(placeCatalog::isBadDestinationPoi)
             .filterNot { poi -> category == "play" && placeCatalog.isBadPlayDestinationPoi(poi) }
             .filterNot { poi ->
                 val rejected = category == "meal" && placeCatalog.isLowDateMealPoi(poi)
@@ -1648,4 +1657,7 @@ class RoutePlanningRepository(
             label = loc.label ?: "餐饮中心",
             latitude = loc.latitude,
             longitude = loc.longitude,
-       
+            source = "dining_center"
+        )
+    }
+}

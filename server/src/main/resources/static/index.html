@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fff9f2" />
+    <meta name="referrer" content="no-referrer" />
+    <title>佳期 · 武汉双人约会计划</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#new"
+        ><img src="mark.svg" width="38" height="38" alt="" />佳期</a
+      >
+      <nav><a href="#new">约会规划</a><a href="#history">我的行程</a></nav>
+    </header>
+    <main>
+      <aside>
+        <div class="poster">
+          <div class="caption">武 汉 &nbsp; / &nbsp; 双 人 城 市 漫 游</div>
+          <h1>下一站，<br />和你一起。</h1>
+          <img src="wuhan.svg" alt="夕阳下的武汉长江大桥和江面上的小船" />
+        </div>
+        <div class="stub">
+          <span>WUHAN &nbsp; ↗ &nbsp; 02 人</span><span class="bars"></span>
+        </div>
+      </aside>
+      <section id="panel">
+        <div id="notice" role="alert" hidden></div>
+        <form id="form">
+          <p class="kicker">01 &nbsp; / &nbsp; 约会心愿</p>
+          <h2>想怎么度过这半天？</h2>
+          <label class="sr" for="note">约会心愿</label>
+          <textarea
+            id="note"
+            maxlength="240"
+            rows="2"
+            placeholder="比如，想先拍照再喝咖啡，最近有点累，少走路。"
+          ></textarea>
+          <div class="pills">
+            <button type="button" data-preset="quiet">安静看书</button
+            ><button type="button" data-preset="sun">江边散步</button
+            ><button type="button" data-preset="rain">雨天看展</button>
+          </div>
+          <div class="grid">
+            <label
+              >武汉片区<select id="area">
+                <option>江汉路</option>
+                <option>楚河汉街</option>
+                <option>东湖听涛</option>
+                <option>光谷广场</option>
+              </select></label
+            >
+            <label>出发日期<input id="date" type="date" required /></label>
+            <label
+              >开始时间<input
+                id="start"
+                type="time"
+                value="14:00"
+                min="08:00"
+                max="21:00"
+                required
+            /></label>
+            <label
+              >最晚结束<input
+                id="end"
+                type="time"
+                value="17:00"
+                min="09:00"
+                max="22:00"
+                required
+            /></label>
+            <label
+              >双人预算（元）<input
+                id="budget"
+                type="number"
+                inputmode="numeric"
+                value="160"
+                min="0"
+                max="5000"
+                required
+            /></label>
+            <label>排除活动<select id="avoid"></select></label>
+            <label>我想去<select id="me"></select></label>
+            <label>对方想去<select id="partner"></select></label>
+          </div>
+          <div class="line">
+            <label><input id="indoor" type="checkbox" />只选室内活动</label
+            ><label
+              ><input id="nearby" type="checkbox" />每段步行 ≤ 12 分钟</label
+            >
+          </div>
+          <details id="privacy">
+            <summary>联网与个性化</summary>
+            <p class="small" id="caps"></p>
+            <label
+              ><input
+                id="online"
+                type="checkbox"
+              />用片区、日期和地点查天气与步行路线</label
+            >
+            <label
+              ><input id="web" type="checkbox" />查询公开网页，附参考链接</label
+            >
+            <label
+              ><input
+                id="ai"
+                type="checkbox"
+              />将心愿发给模型，理解偏好并挑选路线</label
+            >
+            <label
+              ><input
+                id="memory"
+                type="checkbox"
+              />参考本浏览器最近行程的评价</label
+            >
+            <p class="small">
+              心愿中请勿填写姓名、住址或联系方式。服务器保留行程和心愿 30
+              天，随时可以删除。用当前浏览器的 Cookie 找回，清除 Cookie
+              后无法找回。
+            </p>
+          </details>
+          <button class="primary" id="submit" disabled>
+            为我们安排行程 <span>→</span>
+          </button>
+          <p class="small" id="mode">正在连接规划服务…</p>
+        </form>
+        <div id="view" hidden></div>
+      </section>
+    </main>
+    <footer>
+      佳期 &nbsp;·&nbsp; 武汉 &nbsp; / &nbsp; 时间均为北京时间 &nbsp;
+      <a href="#about">数据与隐私</a>
+    </footer>
+  </body>
+</html>

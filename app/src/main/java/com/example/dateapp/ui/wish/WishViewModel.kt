@@ -3,7 +3,6 @@ package com.example.dateapp.ui.wish
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.dateapp.data.AiRepository
 import com.example.dateapp.data.WishRepository
 import com.example.dateapp.data.local.WishItem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,9 +12,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class WishUiState(val wishItems: List<WishItem> = emptyList(), val isParsing: Boolean = false)
+
 class WishViewModel(
-    private val repository: WishRepository,
-    private val aiRepository: AiRepository
+    private val repository: WishRepository
 ) : ViewModel() {
 
     private val isParsing = MutableStateFlow(false)
@@ -52,17 +52,17 @@ class WishViewModel(
         viewModelScope.launch {
             isParsing.value = true
             try {
-                val parsedWish = aiRepository.parseWishIntent(normalizedText).getOrNull()
+                val meal = Regex("吃|餐厅|美食|火锅|咖啡|甜品|奶茶|烧烤").containsMatchIn(normalizedText)
                 repository.insertWishItem(
                     WishItem(
-                        title = parsedWish?.title ?: normalizedText,
-                        category = parsedWish?.category ?: "play",
-                        locationKeyword = parsedWish?.locationKeyword,
+                        title = normalizedText,
+                        category = if (meal) "meal" else "play",
+                        locationKeyword = null,
                         latitude = null,
                         longitude = null,
                         isVisited = false,
                         addedTimestamp = System.currentTimeMillis(),
-                        source = "manual_nlp"
+                        source = "manual"
                     )
                 )
             } finally {
@@ -93,7 +93,7 @@ class WishViewModel(
                 locationKeyword = "\u6c5f\u6c49\u8def",
                 latitude = null,
                 longitude = null,
-                source = "manual_nlp",
+                source = "manual",
                 addedTimestamp = 0L
             ),
             WishItem(
@@ -102,7 +102,7 @@ class WishViewModel(
                 locationKeyword = "\u4e1c\u6e56",
                 latitude = null,
                 longitude = null,
-                source = "manual_nlp",
+                source = "manual",
                 addedTimestamp = 0L
             ),
             WishItem(
@@ -111,14 +111,13 @@ class WishViewModel(
                 locationKeyword = "\u4e07\u677e\u56ed",
                 latitude = null,
                 longitude = null,
-                source = "manual_nlp",
+                source = "manual",
                 addedTimestamp = 0L
             )
         )
 
         fun provideFactory(
-            repository: WishRepository,
-            aiRepository: AiRepository
+            repository: WishRepository
         ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -126,7 +125,7 @@ class WishViewModel(
                     require(modelClass.isAssignableFrom(WishViewModel::class.java)) {
                         "Unknown ViewModel class: ${modelClass.name}"
                     }
-                    return WishViewModel(repository, aiRepository) as T
+                    return WishViewModel(repository) as T
                 }
             }
         }

@@ -12,5 +12,14 @@ window*.xml
 signingReport.txt
 prd_extracted.txt
 .claude/
-.claude/
+node_modules/
 **/build/
+.kotlin/
+**/target/
+**/data-store/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.log

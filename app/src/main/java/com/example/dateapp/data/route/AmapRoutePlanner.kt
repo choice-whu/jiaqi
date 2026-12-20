@@ -1,5 +1,6 @@
 package com.example.dateapp.data.route
 
+import com.example.dateapp.core.model.RouteTransportMode
 import android.content.Context
 import android.util.Log
 import com.amap.api.services.core.AMapException

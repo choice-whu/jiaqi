@@ -1,5 +1,6 @@
 package com.example.dateapp.data
 
+import com.example.dateapp.core.model.AiPoiChoice
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import com.example.dateapp.core.network.AiChatClient
 import com.example.dateapp.core.network.AiChatRequest
@@ -1308,4 +1309,3 @@ $categoryHint
         private const val AI_CHOICE_CANDIDATE_LIMIT = 8
     }
 }
-                                                                                                                     

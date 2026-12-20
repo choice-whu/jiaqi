@@ -2,6 +2,7 @@ package com.example.dateapp.data.recommendation
 import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.core.model.RecommendationTraitAnalyzer
 
+import com.example.dateapp.core.model.RecommendationPreferenceProfile
 import android.content.Context
 import com.example.dateapp.ui.decision.NameTrackerStore
 import java.time.Instant

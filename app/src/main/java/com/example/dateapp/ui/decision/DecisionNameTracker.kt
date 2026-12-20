@@ -1,5 +1,6 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
 import com.example.dateapp.core.domain.DecisionNameMatcher
 
 interface NameTrackerStore {

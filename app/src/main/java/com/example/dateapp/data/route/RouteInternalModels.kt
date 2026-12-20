@@ -1,5 +1,6 @@
 package com.example.dateapp.data.route
 
+import com.example.dateapp.core.model.RouteTransportMode
 internal data class RouteDestination(
     val label: String,
     val latitude: Double,

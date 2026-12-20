@@ -1,5 +1,10 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
+import com.example.dateapp.core.model.DecisionEngineResult
+import com.example.dateapp.core.model.DecisionMode
+import com.example.dateapp.core.model.DecisionSource
+import com.example.dateapp.core.model.DecisionUiState
 import com.example.dateapp.core.model.CityKnowledge
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -89,10 +94,29 @@ class DecisionViewModel(
             }
         }
 
-        prewarmEnvironmentSnapshot()
     }
 
+    var nearbyEnabled: Boolean = false
+        set(value) {
+            field = value
+            if (!value) cancelBackgroundPrefetch()
+        }
+
     fun drawAnotherWish() {
+        if (!nearbyEnabled) {
+            val previous = _uiState.value.selectedCard?.title
+            val source = latestLocalWishes.ifEmpty { demoWishTemplates }
+            val options = source.filter { it.category == _uiState.value.decisionMode.category }
+                .ifEmpty { source }
+            val pick = options.filter { it.title != previous }.ifEmpty { options }.random()
+            val card = pick.toLocalCard().let {
+                if (pick.id != 0) it else it.copy(id = "idea_" + pick.title.hashCode(),
+                    localWishId = null, source = DecisionSource.AI, sourceLabel = "武汉灵感",
+                    contextLine = "武汉 · "+pick.locationKeyword)
+            }
+            _uiState.update { it.copy(selectedCard = card, isAiSearching = false) }
+            return
+        }
         if (_uiState.value.isAiSearching) {
             return
         }
@@ -109,7 +133,7 @@ class DecisionViewModel(
 
         cancelBackgroundPrefetch()
         _uiState.update { it.copy(decisionMode = mode) }
-        scheduleAiPrefetchAfterIdle(force = true)
+        if (nearbyEnabled) scheduleAiPrefetchAfterIdle(force = true) else drawAnotherWish()
     }
 
     fun insertDemoWishes() {
@@ -179,6 +203,10 @@ class DecisionViewModel(
             return
         }
 
+        if (!nearbyEnabled) {
+            drawAnotherWish()
+            return
+        }
         rememberNotInterested(card)
         recommendationFeedbackStore.recordNotInterested(
             title = card.title,
@@ -300,7 +328,7 @@ class DecisionViewModel(
             latitude = resolvedPlace.latitude,
             longitude = resolvedPlace.longitude,
             source = DecisionSource.AI,
-            sourceLabel = "AI探索",
+            sourceLabel = "附近推荐",
             momentLabel = buildMomentLabel(environment.currentTime.hour, targetCategory),
             supportingText = buildAiSupportingText(recommendation, targetCategory),
             contextLine = buildAiContextLine(
@@ -349,6 +377,7 @@ class DecisionViewModel(
     }
 
     private fun scheduleAiPrefetch(force: Boolean = false) {
+        if (!nearbyEnabled) return
         pruneExpiredCachedCards()
         val now = SystemClock.elapsedRealtime()
         val canBypassBackoff = force && cacheSize(_uiState.value.decisionMode.category) == 0
@@ -798,6 +827,12 @@ class DecisionViewModel(
         private val shortTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
         private val demoWishTemplates = listOf(
+            WishItem(title = "在光谷一起吃一顿家常菜", category = "meal", locationKeyword = "光谷广场",
+                latitude = null, longitude = null, source = "idea", addedTimestamp = 0L),
+            WishItem(title = "去汉街分享一份甜品", category = "meal", locationKeyword = "楚河汉街",
+                latitude = null, longitude = null, source = "idea", addedTimestamp = 0L),
+            WishItem(title = "在江汉关拍一张双人照", category = "play", locationKeyword = "江汉关",
+                latitude = null, longitude = null, source = "idea", addedTimestamp = 0L),
             WishItem(
                 title = "去江汉路吃一顿热腾腾的寿喜锅",
                 category = "meal",
@@ -846,4 +881,11 @@ class DecisionViewModel(
                         decisionEngine = decisionEngine,
                         environmentRepository = environmentRepository,
                         recommendationFeedbackStore = recommendationFeedbackStore,
-                   
+                        recommendationTopicProvider = recommendationTopicProvider,
+                        cityKnowledge = cityKnowledge
+                    ) as T
+                }
+            }
+        }
+    }
+}

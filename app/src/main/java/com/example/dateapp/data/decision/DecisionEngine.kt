@@ -1,5 +1,10 @@
 package com.example.dateapp.data.decision
 
+import com.example.dateapp.core.model.DecisionEngineCandidate
+import com.example.dateapp.core.model.DecisionEngineRequest
+import com.example.dateapp.core.model.DecisionEngineResult
+import com.example.dateapp.core.model.DecisionWeatherProfile
+import com.example.dateapp.core.model.UserLocationSnapshot
 import com.example.dateapp.core.model.CityKnowledge
 import android.util.Log
 import com.example.dateapp.core.model.AiPoiChoice
@@ -166,6 +171,7 @@ class DecisionEngine(
             }
 
             val candidates = orderedCandidates
+                .filter { isCandidateGoodEnoughForDisplay(it, request) }
                 .take(batchCardLimit)
                 .mapIndexed { index, rankedCandidate ->
                     if (

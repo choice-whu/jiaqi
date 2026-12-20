@@ -1,5 +1,7 @@
 package com.example.dateapp.data.environment
 
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
+import com.example.dateapp.core.model.UserLocationSnapshot
 import com.example.dateapp.core.model.CityKnowledge
 import android.Manifest
 import android.annotation.SuppressLint
@@ -32,6 +34,8 @@ class DecisionEnvironmentRepository(
     private val cityKnowledge: com.example.dateapp.core.model.CityKnowledge
 ) {
 
+    private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val currentLocationLabel = "当前位置"
     private var cachedLocationSnapshot: UserLocationSnapshot? = null
     private var cachedLocationCapturedAtMs: Long = 0L
     private var cachedEnvironmentSnapshot: DecisionEnvironmentSnapshot? = null

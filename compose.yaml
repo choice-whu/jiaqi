@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: jiaqi
+      POSTGRES_USER: jiaqi
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - jiaqi-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jiaqi -d jiaqi"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+  jiaqi:
+    build: ./server
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/jiaqi
+      DB_USER: jiaqi
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SERVER_ADDRESS: 0.0.0.0
+      WEATHER_ENABLED: ${WEATHER_ENABLED:-false}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_URL: ${MODEL_URL:-}
+      MODEL_KEY: ${MODEL_KEY:-}
+      BRAVE_KEY: ${BRAVE_KEY:-}
+      AMAP_KEY: ${AMAP_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    stop_grace_period: 40s
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+volumes:
+  jiaqi-pg:

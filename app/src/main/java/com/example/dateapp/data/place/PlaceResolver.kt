@@ -1,5 +1,7 @@
 package com.example.dateapp.data.place
 
+import com.example.dateapp.core.model.PlaceConfidence
+import com.example.dateapp.core.model.ResolvedPlace
 import android.util.Log
 import com.example.dateapp.core.domain.DecisionPlacePolicy
 import com.example.dateapp.core.model.DecisionEnvironmentSnapshot

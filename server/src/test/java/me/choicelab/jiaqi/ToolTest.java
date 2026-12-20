@@ -1,0 +1,148 @@
+package me.choicelab.jiaqi;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static me.choicelab.jiaqi.Planner.*;
+import static org.assertj.core.api.Assertions.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.*;
+import org.springframework.mock.env.MockEnvironment;
+
+class ToolTest {
+  HttpServer server;
+  ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+  Planner planner;
+  AtomicInteger legs = new AtomicInteger();
+  volatile boolean invalid, slow, rain;
+
+  @BeforeEach
+  void setup() throws Exception {
+    server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+    server.createContext(
+        "/",
+        exchange -> {
+          String path = exchange.getRequestURI().getPath();
+          if (slow && path.equals("/weather"))
+            try {
+              Thread.sleep(6000);
+            } catch (InterruptedException ignored) {
+            }
+          String body = new String(exchange.getRequestBody().readAllBytes(), UTF_8);
+          String query = URLDecoder.decode(exchange.getRequestURI().toString(), UTF_8);
+          String response =
+              switch (path) {
+                case "/weather" ->
+                    "{\"daily\":{\"time\":[\""
+                        + PlannerTest.sample().date()
+                        + "\"],\"precipitation_probability_max\":["
+                        + (rain ? 90 : 10)
+                        + "]}}";
+                case "/model" -> {
+                  String text =
+                      body.contains("index")
+                          ? (invalid ? "{\"index\":999}" : "{\"index\":0}")
+                          : "{\"interests\":[\"拍照\",\"咖啡\",\"bogus\"],\"indoor\":false,\"nearby\":false,\"search\":true}";
+                  yield json.writeValueAsString(
+                      Map.of("choices", List.of(Map.of("message", Map.of("content", text)))));
+                }
+                case "/search" ->
+                    "{\"web\":{\"results\":[{\"url\":\"javascript:alert(0)\",\"title\":\"bad\"},{\"url\":\"https://example.org/\",\"title\":\"OK\"}]}}";
+                case "/place/text" ->
+                    "{\"status\":\"1\",\"pois\":[{\"name\":\"江汉关大楼外景\",\"location\":\"114.2927,30.5778\"},{\"name\":\"江汉路步行街\",\"location\":\"114.2894,30.5804\"}]}";
+                case "/place/around" ->
+                    "{\"status\":\"1\",\"pois\":[{\"name\":\"测试咖啡店\",\"location\":\"114.2898,30.5792\"}]}";
+                case "/direction/walking" ->
+                    "{\"status\":\"1\",\"route\":{\"paths\":[{\"duration\":\""
+                        + (legs.incrementAndGet() == 1 ? 3600 : 300)
+                        + "\"}]}}";
+                default -> "{}";
+              };
+          if (query.contains("私人")) response = "{}";
+          byte[] bytes = response.getBytes(UTF_8);
+          exchange.sendResponseHeaders(200, bytes.length);
+          try (var out = exchange.getResponseBody()) {
+            out.write(bytes);
+          }
+        });
+    server.start();
+    var base = "http://127.0.0.1:" + server.getAddress().getPort();
+    var env =
+        new MockEnvironment()
+            .withProperty("MODEL_URL", base + "/model")
+            .withProperty("MODEL_KEY", "test")
+            .withProperty("MODEL_NAME", "test")
+            .withProperty("BRAVE_KEY", "test")
+            .withProperty("SEARCH_URL", base + "/search")
+            .withProperty("AMAP_KEY", "test")
+            .withProperty("AMAP_URL", base)
+            .withProperty("WEATHER_ENABLED", "true")
+            .withProperty("WEATHER_URL", base + "/weather");
+    planner = new Planner(new Tools(json, env), json);
+  }
+
+  @AfterEach
+  void close() {
+    server.stop(0);
+  }
+
+  Plan run() throws Exception {
+    var b =
+        new Brief(
+            "江汉路",
+            PlannerTest.sample().date(),
+            840,
+            1020,
+            160,
+            "咖啡",
+            "拍照",
+            "",
+            "私人",
+            false,
+            false,
+            true,
+            true,
+            true);
+    return planner.run(new Request(b, List.of(), List.of(), List.of(), List.of()));
+  }
+
+  @Test
+  void replanAfterLongWalkAndSanitizeSearch() throws Exception {
+    var p = run();
+    assertThat(p.rounds()).isBetween(2, 3);
+    assertThat(p.stops()).extracting(Stop::name).contains("测试咖啡店");
+    assertThat(p.stops()).anyMatch(Stop::measured);
+    assertThat(p.checks()).anyMatch(s -> s.contains("完成比选"));
+    assertThat(p.links()).extracting(Tools.Link::title).containsExactly("OK");
+  }
+
+  @Test
+  void outOfRangeChoiceCannotInjectPlace() throws Exception {
+    invalid = true;
+    var p = run();
+    assertThat(p.checks()).anyMatch(s -> s.contains("比选失败"));
+    assertThat(p.stops()).isNotEmpty();
+  }
+
+  @Test
+  void rainLimitsActivities() throws Exception {
+    rain = true;
+    var p = run();
+    assertThat(p.stops()).isNotEmpty().allMatch(Stop::indoor);
+    assertThat(p.checks()).anyMatch(s -> s.contains("90%"));
+  }
+
+  @Test
+  void forecastTimeoutStillProducesRoute() throws Exception {
+    slow = true;
+    var p = run();
+    assertThat(p.checks()).anyMatch(s -> s.contains("暂时查不到"));
+    assertThat(p.stops()).isNotEmpty();
+  }
+}

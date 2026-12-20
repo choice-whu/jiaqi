@@ -47,7 +47,7 @@ android {
         buildConfigField(
             "String",
             "AI_API_KEY",
-            readLocalProperty("ai.apiKey").asBuildConfigField()
+            "".asBuildConfigField()
         )
         buildConfigField(
             "String",
@@ -65,11 +65,15 @@ android {
             amapApiKey.asBuildConfigField()
         )
         manifestPlaceholders["AMAP_API_KEY"] = amapApiKey
+        buildConfigField("String", "PLANNER_URL", readLocalProperty("jiaqi.url").asBuildConfigField())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "PLANNER_URL", readLocalProperty("jiaqi.url", "http://10.0.2.2:8080").asBuildConfigField())
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -123,8 +127,6 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.room:room-ktx:2.8.4")
     ksp("androidx.room:room-compiler:2.8.4")
-
-    implementation("androidx.datastore:datastore-preferences:1.1.5")
 
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")

@@ -112,11 +112,7 @@ fun WishListScreen(
                 fontWeight = FontWeight.SemiBold
             )
 
-            Text(
-                text = "把脑海里闪过的念头，安静地记下来。",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            PlannerEntry()
 
             TextField(
                 value = rawText,

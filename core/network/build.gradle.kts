@@ -35,7 +35,7 @@ android {
         buildConfigField(
             "String",
             "AI_API_KEY",
-            readLocalProperty("ai.apiKey").asBuildConfigField()
+            "".asBuildConfigField()
         )
         buildConfigField(
             "String",

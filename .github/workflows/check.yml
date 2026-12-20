@@ -1,0 +1,44 @@
+name: Verify Jiaqi
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -f server/pom.xml -B -ntp verify
+      - name: Browser smoke test
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/postgres
+          DB_USER: postgres
+          DB_PASSWORD: ci-only
+          PORT: '18742'
+        run: |
+          java -jar server/target/jiaqi-1.0.0.jar &
+          trap 'kill $!' EXIT
+          npm install --no-save playwright-core@1.66.1
+          curl -fsS --retry 20 --retry-delay 2 --retry-connrefused http://127.0.0.1:18742/actuator/health
+          CHROME="$(which google-chrome)" node e2e/smoke.cjs
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash gradlew :app:testDebugUnitTest :core:domain:test :app:assembleDebug :backend:build

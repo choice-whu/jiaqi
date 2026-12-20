@@ -1,5 +1,7 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
+import com.example.dateapp.core.model.DecisionSource
 import android.util.Log
 import com.example.dateapp.data.local.WishItem
 import com.example.dateapp.data.decision.DecisionEngine
@@ -65,7 +67,7 @@ class DecisionFallbackHandler(
 
         return card.copy(
             id = "ai_cached_${System.currentTimeMillis()}",
-            sourceLabel = "AI探索",
+            sourceLabel = "附近推荐",
             momentLabel = cardAssembler.buildMomentLabel(environment.currentTime.hour, targetCategory),
             contextLine = card.contextLine ?: cardAssembler.buildContextLine(environment)
         )
@@ -191,9 +193,9 @@ class DecisionFallbackHandler(
             (nameTracker.getRecentNames().size + environment.currentTime.minute) % fallbackTitleCandidates.size
         ]
         val fallbackSupportingText = when {
-            targetCategory == "meal" -> "AI 暂时没返回稳定结果，先把范围收回到当前位置附近，优先选少走路、能坐下来的具体小店。"
+            targetCategory == "meal" -> "暂时找不到可靠地点，先把范围收回到当前位置附近，优先选少走路、能坐下来的具体小店。"
             indoorPreferred -> "当前天气更适合室内或遮蔽好的安排，先避开长距离户外，把体验留给舒服的部分。"
-            else -> "AI 暂时没返回稳定结果，先给一个就近、轻松、适合当前时间的方向。"
+            else -> "暂时找不到可靠地点，先给一个就近、轻松、适合当前时间的方向。"
         }
 
         Log.d(
@@ -210,10 +212,10 @@ class DecisionFallbackHandler(
             distanceDescription = if (targetCategory == "meal") "尽量就近" else "就近出发",
             tag = if (indoorPreferred && targetCategory == "play") "室内优先" else "当下合适",
             imageUrl = null,
-            latitude = environment.latitude,
-            longitude = environment.longitude,
+            latitude = null,
+            longitude = null,
             source = DecisionSource.AI,
-            sourceLabel = "AI探索",
+            sourceLabel = "附近推荐",
             momentLabel = cardAssembler.buildMomentLabel(environment.currentTime.hour, targetCategory),
             supportingText = fallbackSupportingText,
             contextLine = cardAssembler.buildContextLine(environment)

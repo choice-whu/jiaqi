@@ -1,11 +1,13 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.AiDecisionRecommendation
+import com.example.dateapp.core.model.DecisionEnvironmentSnapshot
 import org.junit.Assert.*
 import org.junit.Test
 
 class DecisionCardAssemblerTest {
 
-    private val assembler = DecisionCardAssembler()
+    private val assembler = DecisionCardAssembler(com.example.dateapp.core.model.WuhanKnowledge())
 
     @Test
     fun buildMomentLabel_meal_morning_returnsBreakfast() {
@@ -107,8 +109,8 @@ class DecisionCardAssemblerTest {
             distanceDesc: String? = null,
             tag: String? = null,
             intro: String? = null
-        ): com.example.dateapp.data.remote.AiDecisionRecommendation {
-            return com.example.dateapp.data.remote.AiDecisionRecommendation(
+        ): AiDecisionRecommendation {
+            return AiDecisionRecommendation(
                 name = name,
                 amapSearchKeyword = amapKeyword,
                 imageUrl = null,

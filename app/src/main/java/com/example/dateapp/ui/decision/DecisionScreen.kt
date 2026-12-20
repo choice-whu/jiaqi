@@ -1,5 +1,9 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
+import com.example.dateapp.core.model.DecisionMode
+import com.example.dateapp.core.model.DecisionSource
+import com.example.dateapp.core.model.DecisionUiState
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -308,7 +312,7 @@ fun DecisionScreen(
                             modifier = Modifier.weight(0.92f)
                         )
                         DecisionActionButton(
-                            text = "高德导航",
+                            text = "高德地图",
                             icon = {
                                 Icon(
                                     imageVector = Icons.Outlined.Map,
@@ -337,7 +341,7 @@ private val searchingDecisionCard = DecisionCardUiModel(
     latitude = null,
     longitude = null,
     source = DecisionSource.AI,
-    sourceLabel = "AI探索",
+    sourceLabel = "附近推荐",
     momentLabel = "生成中",
     supportingText = "正在结合现在的时间、天气和附近可去的地方，挑一张更合适的卡片。",
     contextLine = null

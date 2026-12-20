@@ -1,5 +1,6 @@
 package com.example.dateapp.data.route
 
+import com.example.dateapp.core.model.RouteTransportMode
 import android.util.Log
 import com.example.dateapp.core.model.UserLocationSnapshot
 import java.util.Locale

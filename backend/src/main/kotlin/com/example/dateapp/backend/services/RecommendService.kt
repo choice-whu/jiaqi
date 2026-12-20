@@ -2,6 +2,7 @@ package com.example.dateapp.backend.services
 
 import com.example.dateapp.backend.config.AppConfig
 import com.example.dateapp.core.domain.DecisionCandidateScorer
+import com.example.dateapp.core.domain.DecisionNameMatcher
 import com.example.dateapp.core.domain.DecisionPlacePolicy
 import com.example.dateapp.core.domain.RecommendationTopicProvider
 import com.example.dateapp.core.model.*
@@ -169,8 +170,8 @@ class RecommendService(
                 if (isGenericName(name)) return@forEach
                 if (cityKnowledge.aiAvoidSignals().any { name.contains(it) }) return@forEach
 
-                val (lat, lng) = parseLocation(poi.location) ?: return@forEach
-                val dist = haversineMeters(requestLat = lat, requestLng = lng, poiLat = lat, poiLng = lng)
+                val (poiLat, poiLng) = parseLocation(poi.location) ?: return@forEach
+                val dist = haversineMeters(requestLat = lat, requestLng = lng, poiLat = poiLat, poiLng = poiLng)
                 val maxDist = if (category == "meal") 4_200 else 28_000
                 if (dist > maxDist) return@forEach
 
@@ -182,7 +183,8 @@ class RecommendService(
                     tag = inferTag(name, poi.type, category),
                     typeDescription = poi.type,
                     address = poi.address,
-                    latitude = lat, longitude = lng,
+                    latitude = poiLat, longitude = poiLng,
+                    isOpenNow = null, openingHours = null,
                     directDistanceMeters = dist,
                     distanceLabel = formatDistance(dist)
                 ))
@@ -408,8 +410,8 @@ tag <= 4 Chinese chars. intro <= 18 Chinese chars. No markdown.
         private fun parseLocation(loc: String?): Pair<Double, Double>? {
             val parts = loc?.split(",") ?: return null
             if (parts.size != 2) return null
-            val lat = parts[0].toDoubleOrNull() ?: return null
-            val lng = parts[1].toDoubleOrNull() ?: return null
+            val lng = parts[0].toDoubleOrNull() ?: return null
+            val lat = parts[1].toDoubleOrNull() ?: return null
             return lat to lng
         }
 

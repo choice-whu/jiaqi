@@ -1,5 +1,7 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
+import com.example.dateapp.core.model.DecisionSource
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -1,6 +1,12 @@
 package com.example.dateapp
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -57,8 +63,7 @@ class MainActivity : ComponentActivity() {
         val wishViewModel = ViewModelProvider(
             this,
             WishViewModel.provideFactory(
-                repository = appContainer.wishRepository,
-                aiRepository = appContainer.aiRepository
+                repository = appContainer.wishRepository
             )
         )[WishViewModel::class.java]
         val timelineViewModel = ViewModelProvider(
@@ -77,24 +82,43 @@ class MainActivity : ComponentActivity() {
                 val composeContext = LocalContext.current
                 val coroutineScope = rememberCoroutineScope()
 
-                val permissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestMultiplePermissions()
-                ) { _ ->
+                fun showCards(nearby: Boolean) {
+                    decisionViewModel.nearbyEnabled = nearby
                     decisionViewModel.drawAnotherWish()
                     navController.navigate("decision")
                 }
+                var askLocation by remember { mutableStateOf(false) }
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestMultiplePermissions()
+                ) { showCards(hasLocationPermission(composeContext)) }
                 val requestOrOpenDecision: () -> Unit = {
-                    if (hasLocationPermission(composeContext)) {
-                        decisionViewModel.drawAnotherWish()
-                        navController.navigate("decision")
-                    } else {
-                        permissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
-                    }
+                    if (BuildConfig.AMAP_API_KEY.isBlank()) showCards(false)
+                    else askLocation = true
+                }
+                if (askLocation) {
+                    AlertDialog(
+                        onDismissRequest = { askLocation = false },
+                        title = { Text("使用附近推荐？") },
+                        text = {
+                            androidx.compose.foundation.layout.Column {
+                                Text("高德定位和搜索 SDK 将处理设备、网络与位置信息，用于寻找附近地点和计算路线。你也可以只抽本地心愿。")
+                                TextButton(onClick = {
+                                    runCatching { startActivity(Intent(Intent.ACTION_VIEW,
+                                        Uri.parse("https://lbs.amap.com/pages/privacy/"))) }
+                                }) { Text("查看高德隐私政策") }
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = {
+                            askLocation = false
+                            showCards(false)
+                        }) { Text("仅本地") } },
+                        confirmButton = { TextButton(onClick = {
+                            askLocation = false
+                            if (hasLocationPermission(composeContext)) showCards(true)
+                            else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }) { Text("同意并继续") } }
+                    )
                 }
 
                 Surface(
@@ -126,6 +150,13 @@ class MainActivity : ComponentActivity() {
                                 onSwipeNotInterested = decisionViewModel::markDecisionNotInterested,
                                 onExternalSearch = decisionViewModel::markDecisionExternalSearch,
                                 onAddToRoute = { selectedCard ->
+                                    if (!decisionViewModel.nearbyEnabled || selectedCard.id.startsWith("ai_fallback_")) {
+                                        val query = Uri.encode(selectedCard.routeKeyword ?: selectedCard.title)
+                                        runCatching { startActivity(Intent(Intent.ACTION_VIEW,
+                                            Uri.parse("https://uri.amap.com/search?keyword=$query&city=武汉"))) }
+                                            .onFailure { Toast.makeText(composeContext, "无法打开地图", Toast.LENGTH_SHORT).show() }
+                                        return@DecisionScreen
+                                    }
                                     decisionViewModel.markDecisionNavigation(selectedCard)
                                     coroutineScope.launch {
                                         Toast.makeText(composeContext, "正在打开高德地图", Toast.LENGTH_SHORT).show()
@@ -149,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onBackToWish = { navController.popBackStack() },
+                                onBackToWish = { decisionViewModel.nearbyEnabled = false; navController.popBackStack() },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

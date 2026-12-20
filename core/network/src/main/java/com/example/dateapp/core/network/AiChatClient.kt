@@ -72,6 +72,7 @@ class AiChatClient(
         request: AiChatRequest,
         useJsonResponseFormat: Boolean
     ): String {
+        check(BuildConfig.AI_API_KEY.isNotBlank()) { "Use server-side planning for AI features" }
         val messages = buildList {
             request.systemPrompt
                 ?.trim()

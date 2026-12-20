@@ -1,5 +1,7 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
+import com.example.dateapp.core.model.DecisionMode
 import com.example.dateapp.core.model.CityKnowledge
 import android.os.SystemClock
 import android.util.Log

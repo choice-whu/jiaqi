@@ -1,221 +1,70 @@
-# 佳期 Jiaqi
+# 佳期 · Jiaqi
 
-佳期是一个面向情侣约会的 Android App。两个人每次出门前不知道今天要做什么，于是把"去哪儿、吃什么、怎么走"变成一个温柔、轻量、可刮开的决策流程。
+两个人都想出门，一个想拍照，一个想喝咖啡。佳期把两个愿望放进同一张时间表，考虑两个人的花费、步行和停留时间。临时下雨、想少走路或只对一站不满意，都能在原计划上改。
 
-它不是重后台的路线平台，也不是把 AI 摆在台前的聊天工具。核心理念：
+<p align="center"><img src="docs/home.png" width="760" alt="佳期桌面端双人约会规划页"></p>
 
-- **真实可达**：跳过 AI 编造地名，直接从高德 POI 出发，每一个推荐都是可导航的真实地点。
-- **隐形 AI**：AI 负责理解偏好、精选候选和润色文案，但不打断体验。
-- **环境感知**：结合时间、位置、天气和路线，让推荐更像"现在就适合去"。
-- **本地优先**：心愿、反馈和画像都保存在设备本地。
-- **温润极简**：界面接近 iOS 式的干净、柔和、低负担。
+## 两分钟体验
 
-## 推荐链路（AMap-First）
+安装 JDK 21 与 Maven 3.9，在仓库根目录执行以下命令。
 
-```
-用户点击刮卡
-    │
-    ▼
-环境快照（时间 / 定位 / 天气）
-    │
-    ▼
-RecommendationTopicProvider（按画像和时间挑选主题）
-    │
-    ▼
-RoutePlanningRepository（高德 POI 关键词搜索）  ← 所有候选都来自真实 POI
-    │
-    ▼
-DecisionCandidateScorer（时间/天气/距离/画像/学生情侣 五维评分）
-    │
-    ▼
-AiRepository.chooseDecisionPoiFromCandidates（AI 从候选中精选最优）
-    │
-    ▼
-AiRepository.polishDecisionPoi（AI 润色 tag/intro 文案）
-    │
-    ▼
-DecisionCardUiModel（刮刮乐结果卡）
-    │
-    ▼
-DecisionReadyPool（后台空闲预取缓存）
+```sh
+mvn -f server/pom.xml clean verify
+java -jar server/target/jiaqi-1.0.0.jar
 ```
 
-旧版是先让 AI 想地名 → 再拿高德去校验，但 `deepseek-v4-flash` 编造的地名有 92% 无法在高德找到。现在反过来了：**高德 POI 是唯一真实源**，AI 退到精选和润色环节，推荐质量从根源上得到保证。
+打开 [本机规划页](http://127.0.0.1:8080/)，默认使用当前目录下的文件数据库。无需注册，也无需模型密钥。
 
-## 评分体系
+1. 选江汉路、明天 14:00–17:00、双人 160 元。一人选拍照，一人选咖啡。
+2. 生成后点「换这一站」，再试「下雨了，改室内」。回到「我的行程」对比每个版本。
+3. 生成邀请链接，在本机无痕窗口打开。原浏览器撤销后刷新邀请页。跨设备分享需要对方也能访问的 HTTPS 服务地址。
 
-每个 POI 候选经过本地五维评分，总分决定排序：
+<p align="center"><img src="docs/mobile.png" width="290" alt="手机规划表单">　<img src="docs/invite.png" width="290" alt="朋友看到的路线邀请"></p>
 
-| 维度 | 负责组件 | 说明 |
-|---|---|---|
-| **基础分** | `buildBaseScore` | 时间匹配 ×3 + 天气匹配 ×3 + 置信度 + 距离 |
-| **个性化分** | `personalizationScore` | 基于本地画像的特征匹配（江边/live/博物馆/手作/电玩/桌游……） |
-| **区域偏好** | `diningAreaPreferenceScore` | 湖大万象城/户部巷/武汉特色小吃区域加成 |
-| **约会吸引力** | `dateAppealScore` | DIY 手作/展览/密室等具体体验加分，通用街区扣分 |
-| **学生情侣画像** | `studentCoupleProfileScore` | 公交可达性 + 经典浪漫 + 惊喜感 + 校园深度 + 学生预算 |
+## 规划器怎样做决定
 
-## 个性化画像
-
-佳期在本地维护个性化画像，不依赖外部用户画像平台：
-
-- **特征提取**：从推荐文案、地点名、POI 类型中提取特征（江边、livehouse、手作、桌游、猫咖、书店、展览……）
-- **正反馈**：保存到心愿池、点击导航、点击小红书搜索 → +1~+3
-- **负反馈**：右滑不感兴趣 → -3，长期衰减
-- **时间加权**：最近操作权重更高，旧数据逐渐衰减
-- **同名去重**：近期推荐过的地点进入避用列表（最多 36 个软避用 + 64 个硬避用）
-
-所有画像数据保存在 `SharedPreferences`，不上传任何服务器。
-
-## 架构概览
-
-```
-Compose UI (WishList / Decision / Timeline)
-    │
-    ▼
-ViewModels (StateFlow)
-    │
-    ├── WishRepository (Room)
-    ├── DecisionEngine (AMap-First 决策引擎)
-    │   ├── AiRepository (OpenAI-compatible API)
-    │   ├── RoutePlanningRepository (高德 POI/路线/地理编码)
-    │   ├── DecisionCandidateScorer (五维评分)
-    │   ├── DecisionPlacePolicy (距离/时间/营业策略)
-    │   └── WuhanKnowledgeConfig (武汉地理知识)
-    ├── DecisionEnvironmentRepository (定位 + 天气)
-    └── RecommendationFeedbackStore (SharedPreferences 画像)
+```mermaid
+flowchart LR
+  A[两人偏好与硬约束] --> B[意图提取]
+  B --> C[天气判断]
+  C --> D[候选枚举与排序]
+  D --> E[地点与步行复核]
+  E -->|不满足约束且未到第 3 轮| D
+  E -->|可行| F[可选网页检索]
+  E -->|无解| G[试算单项调整]
+  F --> H[双人时间表]
+  H --> I[换站或调整条件]
+  I --> A
 ```
 
-项目没有自定义后端服务器。外部依赖仅有：AI API（DeepSeek）、高德定位/搜索/路线、天气接口。
+- **有界规划 Agent** 使用 Java 21、Spring Boot 和 Spring AI Alibaba Graph。模型可选，负责提取活动意图并在最多四条合规候选中进行二次选择。无密钥时走关键词和确定性排序。模型不能增加地点、修改预算、指定工具地址或执行外部操作。
+- **约束求解** 按两人偏好各自加分。排除项、活动窗口、预算与每段步行上限先过滤，每次转场加十分钟。高德步行用时超限时把观测值带回下一轮。无解时先试算延长时间、增加预算或更换片区，等待用户选择。
+- **数据来源** 内置武汉四个片区的 24 个地点或商圈锚点。高德 Web 服务可补充附近店铺并复核步行。Open-Meteo 用于市级降水预报。Brave Search 返回可点击的公开网页。小红书只打开关键词搜索，不读取笔记，不代登录。
+- **任务与隐私** 使用 JDBC 持久化任务，支持幂等提交、超时回收、匿名浏览器隔离、评价和限时分享。只有勾选后才参考历史评价。分享页使用独立字段集合，隐藏心愿、双方偏好、预算上限和内部检查记录。
+- **Android** 保留本地心愿池、刮卡和地图入口。没有高德 Android Key 时只使用本地心愿或武汉灵感。完整规划页使用系统浏览器打开，行程记录与本机 Room 心愿池分开。APK 不内置模型密钥。
 
-## 技术栈
+## 适用边界
 
-- Kotlin + Jetpack Compose
-- Material 3
-- Room + Flow
-- ViewModel + StateFlow
-- Retrofit + OkHttp + Gson
-- 高德地图 3D 地图/定位/搜索整合包
-- Coil Compose
-- Java 17 / Min SDK 26 / Target SDK 36
+首版覆盖江汉路、楚河汉街、光谷广场、东湖听涛四个片区。安排未来 14 天内、08:00–22:00 的 1–6 小时，输出两到三站。起点是第一站，终点是最后一站。预算不含往返交通，时间窗口和价格是编辑估算，不能保证实际营业、预约余量或无障碍通行。地图、模型和检索均可单独关闭。未授权联网时，没有实时查询。
 
-## 目录结构
+## 工程入口
 
-```text
-app/src/main/java/com/example/dateapp
-├── AppContainer.kt                    # 手动依赖注入
-├── MainActivity.kt                    # Compose 主入口
-├── data
-│   ├── local                          # Room entity / dao / database
-│   ├── remote                         # AI、天气、高德 HTTP 接口
-│   ├── decision                       # 决策引擎、评分、策略
-│   ├── environment                    # 时间、位置、天气上下文
-│   ├── place                          # 推荐地点解析
-│   ├── route                          # 高德路线、POI 搜索
-│   └── recommendation                 # 本地画像、主题池
-└── ui
-    ├── wish                           # 心愿池
-    ├── decision                       # 刮刮乐决策、预取池
-    ├── timeline                       # 行程/导航
-    ├── components                     # 通用组件
-    └── theme                          # 温润极简主题
-```
-
-## 本地配置
-
-项目读取根目录 `local.properties`（已 `.gitignore`，不提交密钥）：
-
-```properties
-sdk.dir=C\:\\Users\\your-name\\AppData\\Local\\Android\\Sdk
-
-ai.baseUrl=https://your-openai-compatible-endpoint/
-ai.apiKey=YOUR_AI_API_KEY
-ai.model=deepseek-v4-flash
-ai.decisionModel=deepseek-v4-flash
-
-amap.apiKey=YOUR_AMAP_API_KEY
-```
-
-- `ai.baseUrl` 需要以 `/` 结尾，代码会兜底补齐。
-- AI 接口使用 Chat Completions 风格，Bearer Token 认证。
-- `amap.apiKey` 注入到 `AndroidManifest.xml` 的高德 `meta-data`。
-
-## 构建与运行
-
-Android Studio 打开项目根目录，Gradle Sync 完成后运行 `app`。
-
-命令行：
-
-```powershell
-./gradlew.bat assembleDebug
-```
-
-安装到设备：
-
-```powershell
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r "app\build\outputs\apk\debug\app-debug.apk"
-```
-
-## 关键日志
-
-联调推荐链路时可关注这些 tag：
-
-| Tag | 内容 |
+| 位置 | 用途 |
 |---|---|
-| `DecisionEngine` | `ENGINE_AMAP_FIRST` 启动、`ENGINE_SELECTED` 结果、评分详情 |
-| `RoutePlanning` | POI 搜索关键词、返回结果、过滤原因 |
-| `AiRepository` | AI 精选候选 (`poi_choice`) 和文案润色 (`polish`) |
-| `DecisionViewModel` | 刮卡、缓存命中、用户反馈、画像更新 |
+| [Planner.java](server/src/main/java/me/choicelab/jiaqi/Planner.java) | 图节点、约束、排序和重排 |
+| [Tools.java](server/src/main/java/me/choicelab/jiaqi/Tools.java) | 模型、高德、天气、搜索及结果校验 |
+| [Catalog.java](server/src/main/java/me/choicelab/jiaqi/Catalog.java) | 编辑地点、预计用时、适合游览时段 |
+| [服务端](server/src/main/java/me/choicelab/jiaqi) | API、匿名身份隔离、后台执行器 |
+| [Web](server/src/main/resources/static) | 响应式表单、时间线、日历、历史、分享 |
+| [Android](app) 和 [共享模块](core) | Jetpack Compose、Room、原生推荐和地图 |
+| [旧 Ktor 实验](backend) | 保留供兼容和对照，新服务无需启动它 |
+| [运行、配置与发布](docs/OPERATIONS.md) | 服务配置、验收命令、上线前检查、回滚 |
+| [测试记录](docs/VERIFICATION.md) | 自动化覆盖与尚未验证的部分 |
 
-关键信号：
+Android 开发需 Android SDK 36 和 JDK 21。可在未跟踪的 `local.properties` 中设置 `jiaqi.url=https://你的服务域名` 和受包名、签名限制的 `amap.apiKey`。调试版默认从 Android 模拟器打开 `http://10.0.2.2:8080`。使用真机时填写可访问的 HTTPS 地址。
 
-```text
-decision source=ENGINE_AMAP_FIRST timeout=9000ms targetCategory=play topic=街机电玩城
-decision source=ENGINE_SCORE name=XX base=14 personal=6 student=12 final=32
-decision source=AI_CHOICE_SELECTED name=XX base=26 boosted=34
-decision source=ENGINE_SELECTED mode=AMAP_FIRST name=XX score=34 confidence=HIGH distance=1.4km
+```sh
+./gradlew :app:testDebugUnitTest :core:domain:test :app:assembleDebug
 ```
 
-## 设计原则
-
-Warm Minimalism：
-
-- 大圆角、柔和背景、轻阴影。
-- 刮刮乐、页面切换使用弹簧或缓动动画。
-- 加载时卡片边缘呼吸发光，不用生硬转圈。
-- AI 隐身，用户看到的是地点、路线和下一步行动。
-
-## 隐私边界
-
-- 心愿池保存在本地 Room。
-- 个性化画像保存在 SharedPreferences。
-- 没有自建后端，不上传用户数据。
-- 第三方 API 仅用于用户主动触发的推荐、定位、天气和路线。
-
-## 当前验证
-
-最近一次真机验证（2026-05-16）：
-
-- 设备：`24053PY09C`（Redmi）
-- 构建：`assembleDebug`，Kotlin 编译通过，无 lint 错误
-- 安装：`adb install -r app-debug.apk` 成功
-- 启动：成功，无 `FATAL EXCEPTION`
-- 推荐链路：AMap-First 全链路打通，连续推荐全部命中真实 POI
-- 环境链路：高德定位与天气接口返回有效上下文
-- AI 链路：`deepseek-v4-flash` 在精选和润色环节稳定工作
-- 低质量过滤：已过滤休息亭/凉亭/纪念林/公厕/停车场等非约会场所
-
-示例推荐结果：
-
-| 主题 | 推荐 | 距离 |
-|---|---|---|
-| 脱口秀/小剧场 | 果然戏剧小剧场(汉街万达店) | 2.2km |
-| 街机电玩城 | 汉街次元疯爆电玩社 | 1.4km |
-| 江边散步 | 水果湖码头 | 1.0km |
-| 唱片店 | 小宋唱片(汉街总店) | 1.8km |
-| 异国料理 | 印度玛咖(银泰创意城店) | 137m |
-| 日料 | 九久煮艺(湖大店) | 654m |
-
-## 后续方向
-
-- 整理包名和签名配置为正式发布形态。
-- 增加画像解释页，让用户看到"佳期为什么这样推荐"。
+Windows 可使用 `gradlew.bat`。Android 端使用高德 SDK 的 Key 与服务端 Web 服务 Key 分开管理。

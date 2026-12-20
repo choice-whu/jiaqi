@@ -1,5 +1,8 @@
 package com.example.dateapp.ui.decision
 
+import com.example.dateapp.core.model.DecisionCardUiModel
+import com.example.dateapp.core.model.DecisionMode
+import com.example.dateapp.core.model.DecisionSource
 import com.example.dateapp.core.model.CityKnowledge
 import com.example.dateapp.data.local.WishItem
 import com.example.dateapp.core.model.DecisionEngineCandidate
@@ -72,7 +75,7 @@ class DecisionCardAssembler(
             latitude = resolvedPlace.latitude,
             longitude = resolvedPlace.longitude,
             source = DecisionSource.AI,
-            sourceLabel = "AI探索",
+            sourceLabel = "附近推荐",
             momentLabel = buildMomentLabel(environment.currentTime.hour, targetCategory),
             supportingText = buildAiSupportingText(recommendation, targetCategory),
             contextLine = buildAiContextLine(
