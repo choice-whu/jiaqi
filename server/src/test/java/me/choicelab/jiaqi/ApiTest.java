@@ -27,9 +27,9 @@ class ApiTest {
 
   @Autowired DailyQuota quota;
 
-  @Test
+  @RepeatedTest(10)
   void concurrentRequestsShareTheDailyLimit() throws Exception {
-    db.update("delete from provider_usage where provider='TEST'");
+    db.update("delete from provider_usage where provider in ('TEST','ANOTHER')");
     try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
       var calls =
           java.util.stream.IntStream.range(0, 30)

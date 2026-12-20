@@ -22,7 +22,6 @@ class DailyQuota {
     int limit = env.getProperty(provider + "_DAILY_LIMIT", Integer.class, fallback);
     if (limit < 1) throw new IOException("provider disabled");
     String day = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString();
-    if (increment(provider, day, limit)) return;
     if (db.queryForObject(
             "select count(*) from provider_usage where provider=? and usage_day=?",
             Integer.class,
@@ -31,13 +30,12 @@ class DailyQuota {
         == 0) {
       try {
         db.update(
-            "insert into provider_usage(provider,usage_day,consumed) values(?,?,1)", provider, day);
-        return;
+            "insert into provider_usage(provider,usage_day,consumed) values(?,?,0)", provider, day);
       } catch (DuplicateKeyException race) {
-        if (increment(provider, day, limit)) return;
+        // Another request created today's row. All contenders reserve below.
       }
     }
-    throw new IOException("daily limit");
+    if (!increment(provider, day, limit)) throw new IOException("daily limit");
   }
 
   private boolean increment(String provider, String day, int limit) {
