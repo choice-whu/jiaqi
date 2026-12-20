@@ -392,7 +392,7 @@ async function route(scroll = true) {
         show(ticket(plan, true) + '<a href="#new">我也想做一份计划 →</a>');
     } else
       show(`<h2>数据与隐私</h2><p>无需账号。行程、心愿和评价存于服务器，通过当前浏览器的 Cookie 访问，30 天后自动清理。在「我的行程」可以立即删除，关联分享随之失效。</p>
-      <p>默认使用片区地点库。勾选联网后，天气使用武汉市级预报（${external("https://open-meteo.com/", "Open-Meteo")}），步行查询发送地点名和坐标给高德。网页检索会把地点关键词发送给 Brave Search，不会发送私人心愿。</p>
+      <p>默认使用片区地点库。勾选联网后，天气使用武汉市级预报（${external("https://open-meteo.com/", "Open-Meteo")}，备用预报按时段整理自 ${external("https://api.met.no/", "MET Norway")}，${external("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}），步行查询发送地点名和坐标给高德。网页检索会把地点关键词发送给 Brave Search，不会发送私人心愿。</p>
       <p>选择模型辅助会把心愿和候选路线发给服务方配置的模型。不要输入敏感信息。地图和小红书链接会在新窗口打开外部服务。</p><a href="#new">回到规划</a>`);
   } catch (e) {
     if (seq === generation) {

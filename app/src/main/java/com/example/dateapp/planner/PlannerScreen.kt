@@ -236,7 +236,7 @@ fun PlannerScreen(vm: PlannerViewModel, wishes: List<WishItem>, wish: () -> Unit
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Action(
-                            if (state.pending) (if (state.caps == null) "正在连接…" else "正在提交…")
+                            if (state.pending) (if (state.caps == null) "正在连接，首次唤醒约需一分钟…" else "正在提交…")
                             else if (state.caps == null) "连接佳期服务" else "为我们安排这一天",
                             !state.pending,
                         ) {
@@ -337,6 +337,10 @@ private fun ServiceSettings(state: PlannerState, vm: PlannerViewModel) {
             isError = base == null && input.isNotBlank(),
             shape = RoundedCornerShape(14.dp),
         )
+        val builtIn = serviceUrl(BuildConfig.PLANNER_URL, BuildConfig.DEBUG)
+        if (builtIn != null && builtIn.isHttps && base != builtIn) {
+            SmallAction("使用内置服务 · " + builtIn.host) { input = builtIn.toString() }
+        }
         if (BuildConfig.DEBUG) {
             Caption("本机调试需先运行佳期后端。模拟器可用 10.0.2.2，USB 真机需要设置 adb reverse。")
             Row {

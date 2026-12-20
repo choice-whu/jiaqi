@@ -13,7 +13,7 @@ JAR 从进程环境读取变量。`.env` 供 Compose 读取，直接运行 JAR �
 | `COOKIE_SECURE` | 公网 HTTPS 置为 `true`，使用 Secure、HttpOnly、SameSite=Lax 的主机 Cookie |
 | `MODEL_URL`、`MODEL_NAME`、`MODEL_KEY` | 完整 HTTPS Chat Completions 地址、模型名与密钥。模型需支持 JSON object 模式 |
 | `AMAP_KEY` | 服务端高德 Web 服务 Key，启用周边地点、名称定位与步行路径 |
-| `WEATHER_ENABLED` | `true` 启用 Open-Meteo。默认关闭。日最高降水概率达到 60% 时优先安全，筛掉户外活动 |
+| `WEATHER_ENABLED` | `true` 启用 Open-Meteo。默认关闭。日最高降水概率达到 60% 时筛掉户外活动。主源限流时暂停一小时，按约会时段整理 [MET Norway](https://api.met.no/) 降水量（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），预报有降水时筛选室内。预报缓存只保留在当前进程中 |
 | `BRAVE_KEY` | Brave Search 的 Web Search 密钥。由用户明确启用，查询一个重点地点的公开资料 |
 
 [高德地点检索](https://lbs.amap.com/api/webservice/guide/api/search/) · [路径规划](https://lbs.amap.com/api/webservice/guide/api/direction/) · [Open-Meteo](https://open-meteo.com/en/docs) · [Brave Search](https://api-dashboard.search.brave.com/documentation/services/web-search)

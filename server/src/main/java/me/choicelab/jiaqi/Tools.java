@@ -66,6 +66,14 @@ class Tools {
   }
 
   private JsonNode call(String address, Map<String, String> headers, Object body) throws Exception {
+    var response = fetch(address, headers, body);
+    try (var stream = response.body()) {
+      return parse(response, stream);
+    }
+  }
+
+  private HttpResponse<InputStream> fetch(String address, Map<String, String> headers, Object body)
+      throws Exception {
     URI uri = URI.create(address);
     if (!"https".equals(uri.getScheme()) && !"127.0.0.1".equals(uri.getHost()))
       throw new IOException("HTTPS required");
@@ -75,23 +83,24 @@ class Tools {
       req.header("Content-Type", "application/json")
           .POST(HttpRequest.BodyPublishers.ofByteArray(json.writeValueAsBytes(body)));
     // Limit both response size and time, including servers that stall mid-body.
-    var response = http.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
-    try (var in = response.body()) {
-      if (response.statusCode() != 200) {
-        log.warn("Provider {} returned HTTP {}", uri.getHost(), response.statusCode());
-        throw new IOException("upstream");
+    return http.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+  }
+
+  private JsonNode parse(HttpResponse<InputStream> response, InputStream in) throws Exception {
+    if (response.statusCode() != 200) {
+      log.warn("Provider {} returned HTTP {}", response.uri().getHost(), response.statusCode());
+      throw new IOException("upstream");
+    }
+    try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+      var read = executor.submit(() -> in.readNBytes(524289));
+      byte[] bytes;
+      try {
+        bytes = read.get(5, TimeUnit.SECONDS);
+      } finally {
+        in.close();
       }
-      try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-        var read = executor.submit(() -> in.readNBytes(524289));
-        byte[] bytes;
-        try {
-          bytes = read.get(5, TimeUnit.SECONDS);
-        } finally {
-          in.close();
-        }
-        if (bytes.length > 524288) throw new IOException("oversize");
-        return json.readTree(bytes);
-      }
+      if (bytes.length > 524288) throw new IOException("oversize");
+      return json.readTree(bytes);
     }
   }
 
@@ -150,7 +159,116 @@ class Tools {
     return index.intValue();
   }
 
-  int rain(LocalDate date) throws Exception {
+  record Forecast(boolean indoor, String report) {}
+
+  private record CachedDay(int probability, Instant until) {}
+
+  private final Map<LocalDate, CachedDay> daily = new HashMap<>();
+  private Instant nextPrimary = Instant.EPOCH, nextBackup = Instant.EPOCH;
+  private JsonNode series;
+  private String modified;
+  private final java.util.concurrent.locks.Lock forecastLock =
+      new java.util.concurrent.locks.ReentrantLock();
+
+  Forecast forecast(Planner.Brief b) throws Exception {
+    forecastLock.lockInterruptibly();
+    try {
+      Instant now = Instant.now();
+      daily.values().removeIf(item -> !item.until.isAfter(now));
+      CachedDay cached = daily.get(b.date());
+      if (cached == null && !now.isBefore(nextPrimary)) {
+        try {
+          cached = new CachedDay(rain(b.date()), now.plusSeconds(3600));
+          daily.put(b.date(), cached);
+        } catch (IOException failed) {
+          // Do not repeatedly hit a throttled or unavailable forecast service.
+          nextPrimary = now.plusSeconds(3600);
+        }
+      }
+      if (cached != null)
+        return new Forecast(
+            cached.probability >= 60, "武汉当日最高降水概率 " + cached.probability + "%（Open-Meteo）");
+      if (!setting("WEATHER_URL").isEmpty() && setting("BACKUP_WEATHER_URL").isEmpty())
+        throw new IOException();
+      if (!now.isBefore(nextBackup)) {
+        nextBackup = now.plusSeconds(600);
+        try {
+          loadBackup(now);
+        } catch (Exception e) {
+          series = null;
+          modified = null;
+          throw e;
+        }
+      }
+      if (series == null) throw new IOException();
+      return windowForecast(series, b);
+    } finally {
+      forecastLock.unlock();
+    }
+  }
+
+  private void loadBackup(Instant now) throws Exception {
+    quota.take("WEATHER", 200);
+    String address =
+        url(
+            "BACKUP_WEATHER_URL",
+            "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=30.56&lon=114.33");
+    var headers = new HashMap<String, String>();
+    headers.put("User-Agent", "Jiaqi/1.1.1 https://github.com/choice-whu/jiaqi");
+    if (modified != null) headers.put("If-Modified-Since", modified);
+    var response = fetch(address, headers, null);
+    try (var stream = response.body()) {
+      if (response.statusCode() != 304 || series == null) {
+        series = parse(response, stream).at("/properties/timeseries");
+        if (!series.isArray() || series.isEmpty()) throw new IOException();
+        modified = response.headers().firstValue("Last-Modified").orElse(null);
+      }
+      nextBackup = now.plusSeconds(3600);
+      response
+          .headers()
+          .firstValue("Expires")
+          .ifPresent(
+              raw -> {
+                try {
+                  var expires =
+                      ZonedDateTime.parse(
+                              raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                          .toInstant();
+                  if (expires.isAfter(nextBackup)) nextBackup = expires;
+                } catch (java.time.format.DateTimeParseException ignored) {
+                }
+              });
+    }
+  }
+
+  static Forecast windowForecast(JsonNode series, Planner.Brief b) throws IOException {
+    Instant day = b.date().atStartOfDay(Planner.ZONE).toInstant();
+    Instant cursor = day.plusSeconds(60L * b.start()), end = day.plusSeconds(60L * b.end());
+    boolean rain = false, coarse = false;
+    for (var item : series) {
+      Instant start = Instant.parse(item.path("time").asText());
+      if (start.isAfter(cursor)) break;
+      var data = item.path("data");
+      int hours = data.has("next_1_hours") ? 1 : 6;
+      Instant until = start.plusSeconds(hours * 3600L);
+      if (!until.isAfter(cursor)) continue;
+      var amount = data.at("/next_" + hours + "_hours/details/precipitation_amount");
+      if (!amount.isNumber() || amount.asDouble() < 0) throw new IOException();
+      rain |= amount.asDouble() > 0;
+      coarse |= hours == 6;
+      cursor = until;
+      if (!cursor.isBefore(end))
+        return new Forecast(
+            rain,
+            "武汉"
+                + (coarse ? "覆盖行程的预报时段（含 6 小时区间）" : "行程所涉小时")
+                + (rain ? "有降水预报" : "未预报降水")
+                + "（据 MET Norway 降水量整理，CC BY 4.0 https://creativecommons.org/licenses/by/4.0/）");
+    }
+    throw new IOException("incomplete forecast");
+  }
+
+  private int rain(LocalDate date) throws Exception {
     quota.take("WEATHER", 200);
     String endpoint = url("WEATHER_URL", "https://api.open-meteo.com/v1/forecast");
     var d =

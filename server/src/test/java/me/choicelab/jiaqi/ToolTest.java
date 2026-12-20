@@ -16,6 +16,8 @@ import org.springframework.mock.env.MockEnvironment;
 
 class ToolTest {
   HttpServer server;
+  MockEnvironment environment;
+  AtomicInteger backupCalls = new AtomicInteger();
   ObjectMapper json = new ObjectMapper().findAndRegisterModules();
   Planner planner;
   AtomicInteger legs = new AtomicInteger();
@@ -84,6 +86,7 @@ class ToolTest {
             .withProperty("AMAP_URL", base)
             .withProperty("WEATHER_ENABLED", "true")
             .withProperty("WEATHER_URL", base + "/weather");
+    environment = env;
     planner = new Planner(new Tools(json, env, org.mockito.Mockito.mock(DailyQuota.class)), json);
   }
 
@@ -136,6 +139,41 @@ class ToolTest {
     var p = run();
     assertThat(p.stops()).isNotEmpty().allMatch(Stop::indoor);
     assertThat(p.checks()).anyMatch(s -> s.contains("90%"));
+  }
+
+  @Test
+  void throttledForecastUsesCachedLocalTimeWindow() throws Exception {
+    server.createContext(
+        "/backup",
+        exchange -> {
+          backupCalls.incrementAndGet();
+          var time = PlannerTest.sample().date().atTime(12, 0).atZone(ZONE).toInstant().toString();
+          var data = Map.of("next_6_hours", Map.of("details", Map.of("precipitation_amount", 1.2)));
+          byte[] bytes =
+              json.writeValueAsBytes(
+                  Map.of(
+                      "properties",
+                      Map.of("timeseries", List.of(Map.of("time", time, "data", data)))));
+          exchange.sendResponseHeaders(200, bytes.length);
+          try (var stream = exchange.getResponseBody()) {
+            stream.write(bytes);
+          }
+        });
+    server.createContext(
+        "/limit",
+        exchange -> {
+          exchange.sendResponseHeaders(429, -1);
+          exchange.close();
+        });
+    var base = "http://127.0.0.1:" + server.getAddress().getPort();
+    environment.setProperty("WEATHER_URL", base + "/limit");
+    environment.setProperty("BACKUP_WEATHER_URL", base + "/backup");
+    var tools = new Tools(json, environment, org.mockito.Mockito.mock(DailyQuota.class));
+    assertThat(tools.forecast(PlannerTest.sample()).indoor()).isTrue();
+    assertThat(tools.forecast(PlannerTest.sample()).report()).contains("MET Norway");
+    assertThat(backupCalls.get()).isOne();
+    assertThatThrownBy(() -> Tools.windowForecast(json.createArrayNode(), PlannerTest.sample()))
+        .isInstanceOf(IOException.class);
   }
 
   @Test

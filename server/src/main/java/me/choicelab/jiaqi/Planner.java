@@ -253,9 +253,9 @@ class Planner {
       return;
     }
     try {
-      int rain = tools.rain(b.date);
-      x.indoor |= rain >= 60;
-      x.checks.add("武汉当日最高降水概率 " + rain + "%（Open-Meteo）" + (rain >= 60 ? "，已筛选室内活动。" : "。"));
+      var forecast = tools.forecast(b);
+      x.indoor |= forecast.indoor();
+      x.checks.add(forecast.report() + (forecast.indoor() ? "，已筛选室内活动。" : "。"));
     } catch (Exception e) {
       x.checks.add("暂时查不到当日天气，雨天可勾选室内活动。");
     }

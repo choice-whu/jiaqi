@@ -156,7 +156,9 @@ internal fun agentService(base: HttpUrl, sessions: CookieJar): AgentApi {
         OkHttpClient.Builder()
             .cookieJar(sessions)
             .connectTimeout(6, TimeUnit.SECONDS)
-            .callTimeout(16, TimeUnit.SECONDS)
+            // A sleeping host may need a minute to serve the first request.
+            .readTimeout(85, TimeUnit.SECONDS)
+            .callTimeout(95, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
