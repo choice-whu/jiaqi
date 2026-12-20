@@ -78,7 +78,7 @@ class Jobs {
       String body =
           db.queryForObject(
               "select request from outings where id=? and attempts<=3", String.class, id);
-      var plan = planner.run(json.readValue(body, Request.class));
+      var plan = planner.run(json.readValue(body, Request.class), id);
       db.update(
           "update outings set phase='done',result=? where id=? and lease=?",
           json.writeValueAsString(plan),

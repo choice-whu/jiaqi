@@ -81,6 +81,7 @@ fun WishListScreen(
     onDeleteWish: (WishItem) -> Unit,
     onToggleWishVisitedState: (WishItem) -> Unit,
     onOpenDecision: () -> Unit,
+    onPlanner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var rawText by rememberSaveable { mutableStateOf("") }
@@ -112,7 +113,9 @@ fun WishListScreen(
                 fontWeight = FontWeight.SemiBold
             )
 
-            PlannerEntry()
+            androidx.compose.material3.OutlinedButton(onClick = onPlanner, modifier = Modifier.fillMaxWidth()) {
+                Text("返回双人规划")
+            }
 
             TextField(
                 value = rawText,

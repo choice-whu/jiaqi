@@ -83,6 +83,7 @@ class ApiTest {
         .andExpect(jsonPath("$.brief").doesNotExist())
         .andExpect(jsonPath("$.budget").doesNotExist())
         .andExpect(jsonPath("$.checks").doesNotExist())
+        .andExpect(jsonPath("$.positions").doesNotExist())
         .andExpect(jsonPath("$.stops").isArray());
     db.update("update outings set expires=1 where id=?", id.toString());
     mvc.perform(

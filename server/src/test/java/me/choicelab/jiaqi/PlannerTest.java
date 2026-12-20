@@ -43,6 +43,8 @@ class PlannerTest {
     var b = sample();
     var result = planner.run(new Request(b, List.of(), List.of(), List.of(), List.of()));
     assertThat(result.stops()).extracting(Stop::type).contains("咖啡", "拍照");
+    assertThat(result.positions()).hasSize(result.stops().size());
+    assertThat(result.positions().values()).allMatch(Planner.Position::estimated);
     var keep = result.stops().stream().skip(1).map(Stop::id).toList();
     var skip = List.of(result.stops().getFirst().id());
     var next = planner.run(new Request(b, keep, skip, List.of(), List.of()));

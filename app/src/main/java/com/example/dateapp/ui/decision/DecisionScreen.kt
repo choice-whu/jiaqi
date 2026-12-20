@@ -370,10 +370,6 @@ private fun openXiaohongshuSearch(
         return
     }
     val keyword = buildXiaohongshuSearchKeyword(card)
-    val webUri = Uri.parse("https://www.xiaohongshu.com/search_result")
-        .buildUpon()
-        .appendQueryParameter("keyword", keyword)
-        .build()
     val appUri = Uri.parse("xhsdiscover://search/result")
         .buildUpon()
         .appendQueryParameter("keyword", keyword)
@@ -383,25 +379,7 @@ private fun openXiaohongshuSearch(
         setPackage(XIAOHONGSHU_PACKAGE)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
-    val packagedWebIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
-        setPackage(XIAOHONGSHU_PACKAGE)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    }
-    val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    }
-
-    Log.d("DecisionScreen", "xiaohongshu search keyword=$keyword appUri=$appUri webUri=$webUri")
-    val opened = listOf(appIntent, packagedWebIntent, webIntent).any { intent ->
-        runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrElse { throwable ->
-            throwable !is ActivityNotFoundException && throwable !is SecurityException && false
-        }
-    }
-
-    if (!opened) {
+    if (runCatching { context.startActivity(appIntent) }.isFailure) {
         Toast.makeText(context, "暂时打不开小红书搜索", Toast.LENGTH_SHORT).show()
     }
 }

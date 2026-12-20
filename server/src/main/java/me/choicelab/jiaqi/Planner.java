@@ -94,10 +94,29 @@ class Planner {
       String tip,
       List<Tools.Link> links,
       int rounds,
-      List<Alternative> alternatives) {}
+      List<Alternative> alternatives,
+      Map<String, Position> positions) {}
+
+  record Position(double lng, double lat, boolean estimated) {}
+
+  // Only the selected public destinations are exposed on the owner's plan.
+  private static Map<String, Position> positions(State state) {
+    Map<String, Position> result = new HashMap<>();
+    for (var stop : state.stops) {
+      var point = state.points.get(stop.id());
+      var anchor = find(stop.id());
+      result.put(
+          stop.id(),
+          point == null
+              ? new Position(anchor.lng(), anchor.lat(), true)
+              : new Position(point.lng(), point.lat(), false));
+    }
+    return result;
+  }
 
   static class State {
     public Request req;
+    public String runId;
     public boolean indoor, nearby, search, valid, model;
     public Map<String, String> actual = new HashMap<>();
     public List<String> tags = new ArrayList<>(),
@@ -118,6 +137,12 @@ class Planner {
   }
 
   private final Tools tools;
+  private final Map<String, String> stages = new java.util.concurrent.ConcurrentHashMap<>();
+
+  String stage(String id) {
+    return stages.get(id);
+  }
+
   private final ObjectMapper json;
   private final CompiledGraph graph;
 
@@ -126,11 +151,11 @@ class Planner {
     this.json = json;
     graph =
         new StateGraph(() -> Map.of("data", new ReplaceStrategy()))
-            .addNode("understand", node_async(s -> step(s, this::understand)))
-            .addNode("weather", node_async(s -> step(s, this::weather)))
-            .addNode("propose", node_async(s -> step(s, this::propose)))
-            .addNode("verify", node_async(s -> step(s, this::verify)))
-            .addNode("sources", node_async(s -> step(s, this::sources)))
+            .addNode("understand", node_async(s -> step(s, "understand", this::understand)))
+            .addNode("weather", node_async(s -> step(s, "weather", this::weather)))
+            .addNode("propose", node_async(s -> step(s, "propose", this::propose)))
+            .addNode("verify", node_async(s -> step(s, "verify", this::verify)))
+            .addNode("sources", node_async(s -> step(s, "sources", this::sources)))
             .addEdge(StateGraph.START, "understand")
             .addEdge("understand", "weather")
             .addEdge("weather", "propose")
@@ -151,14 +176,29 @@ class Planner {
     return json.readValue(s.value("data", String.class).orElseThrow(), State.class);
   }
 
-  private Map<String, Object> step(OverAllState state, Consumer<State> action) throws Exception {
+  private Map<String, Object> step(OverAllState state, String stage, Consumer<State> action)
+      throws Exception {
     var x = read(state);
+    if (x.runId != null) stages.put(x.runId, stage);
     action.accept(x);
     return Map.of("data", json.writeValueAsString(x));
   }
 
   Plan run(Request req) throws Exception {
+    return run(req, null);
+  }
+
+  Plan run(Request req, String runId) throws Exception {
+    try {
+      return execute(req, runId);
+    } finally {
+      if (runId != null) stages.remove(runId);
+    }
+  }
+
+  private Plan execute(Request req, String runId) throws Exception {
     var start = new State();
+    start.runId = runId;
     start.req = req;
     if (req.locked != null) start.actual.putAll(req.locked);
     var x = read(graph.invoke(Map.of("data", json.writeValueAsString(start))).orElseThrow());
@@ -173,7 +213,8 @@ class Planner {
         x.tip,
         x.links,
         x.rounds,
-        x.alternatives);
+        x.alternatives,
+        positions(x));
   }
 
   private void understand(State x) {

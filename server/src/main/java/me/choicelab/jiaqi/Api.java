@@ -20,7 +20,8 @@ class Api {
       Brief brief,
       Plan plan,
       boolean shared,
-      int reaction) {}
+      int reaction,
+      String stage) {}
 
   record Create(UUID id, Brief brief, UUID parent, String replace, boolean memory) {}
 
@@ -30,8 +31,10 @@ class Api {
   private final ObjectMapper json;
   private final Tools tools;
   private final Guard guard;
+  private final Planner planner;
 
-  Api(JdbcTemplate db, ObjectMapper json, Tools tools, Guard guard) {
+  Api(JdbcTemplate db, ObjectMapper json, Tools tools, Guard guard, Planner planner) {
+    this.planner = planner;
     this.db = db;
     this.json = json;
     this.tools = tools;
@@ -70,7 +73,8 @@ class Api {
                 json.readValue(rs.getString("request"), Request.class).brief(),
                 result == null ? null : json.readValue(result, Plan.class),
                 rs.getLong("expires") > now,
-                rs.getInt("reaction"));
+                rs.getInt("reaction"),
+                "working".equals(rs.getString("phase")) ? planner.stage(rs.getString("id")) : null);
           } catch (Exception e) {
             throw new IllegalStateException("Invalid stored plan");
           }

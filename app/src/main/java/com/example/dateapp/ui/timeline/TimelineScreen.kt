@@ -418,31 +418,8 @@ fun openAmapRouteCompat(
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
-    val webMode = if (routePlan.transportMode == RouteTransportMode.WALK) "walk" else "car"
-    val webUri = Uri.parse("https://uri.amap.com/navigation").buildUpon()
-        .appendQueryParameter(
-            "to",
-            "${routePlan.destinationLongitude},${routePlan.destinationLatitude},${routePlan.destinationLabel}"
-        )
-        .appendQueryParameter("mode", webMode)
-        .appendQueryParameter("src", "DateApp")
-        .build()
-    val webIntent = Intent(Intent.ACTION_VIEW, webUri).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    }
-
-    try {
-        context.startActivity(appIntent)
-    } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(webIntent)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "没有找到可用的高德地图入口", Toast.LENGTH_SHORT).show()
-        } catch (_: SecurityException) {
-            Toast.makeText(context, "暂时无法打开高德地图", Toast.LENGTH_SHORT).show()
-        }
-    } catch (_: SecurityException) {
-        Toast.makeText(context, "暂时无法打开高德地图", Toast.LENGTH_SHORT).show()
+    runCatching { context.startActivity(appIntent) }.onFailure {
+        Toast.makeText(context, "请安装高德地图后再导航", Toast.LENGTH_SHORT).show()
     }
 }
 

@@ -13,8 +13,8 @@ jobs:
         ports: ['5432:5432']
         options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -35,10 +35,10 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: bash gradlew :app:testDebugUnitTest :core:domain:test :app:assembleDebug :backend:build
+      - uses: gradle/actions/setup-gradle@v5
+      - run: bash gradlew :app:testDebugUnitTest :core:domain:test :app:assembleDebug :app:assembleDebugAndroidTest :backend:build

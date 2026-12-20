@@ -1,8 +1,10 @@
 package com.example.dateapp
 
+import com.example.dateapp.planner.PlannerViewModel
+import com.example.dateapp.planner.PlannerScreen
+import com.example.dateapp.planner.openVenue
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
+import com.example.dateapp.planner.copyText
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -73,8 +75,16 @@ class MainActivity : ComponentActivity() {
             )
         )[TimelineViewModel::class.java]
 
+        val planner = ViewModelProvider(this)[PlannerViewModel::class.java]
         setContent {
             DateAppTheme {
+                val dark = androidx.compose.foundation.isSystemInDarkTheme()
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
                 val wishUiState by wishViewModel.uiState.collectAsStateWithLifecycle()
                 val decisionUiState by decisionViewModel.uiState.collectAsStateWithLifecycle()
                 val timelineUiState by timelineViewModel.uiState.collectAsStateWithLifecycle()
@@ -103,9 +113,8 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.foundation.layout.Column {
                                 Text("高德定位和搜索 SDK 将处理设备、网络与位置信息，用于寻找附近地点和计算路线。你也可以只抽本地心愿。")
                                 TextButton(onClick = {
-                                    runCatching { startActivity(Intent(Intent.ACTION_VIEW,
-                                        Uri.parse("https://lbs.amap.com/pages/privacy/"))) }
-                                }) { Text("查看高德隐私政策") }
+                                    copyText(composeContext, "https://lbs.amap.com/pages/privacy/")
+                                }) { Text("复制高德隐私政策链接") }
                             }
                         },
                         dismissButton = { TextButton(onClick = {
@@ -127,8 +136,13 @@ class MainActivity : ComponentActivity() {
                 ) {
                     NavHost(
                         navController = navController,
-                        startDestination = "wish"
+                        startDestination = "planner"
                     ) {
+                        composable("planner") {
+                            PlannerScreen(planner, wishUiState.wishItems) {
+                                navController.navigate("wish") { launchSingleTop = true }
+                            }
+                        }
                         composable("wish") {
                             WishListScreen(
                                 uiState = wishUiState,
@@ -136,6 +150,7 @@ class MainActivity : ComponentActivity() {
                                 onDeleteWish = wishViewModel::deleteWish,
                                 onToggleWishVisitedState = wishViewModel::toggleWishVisitedState,
                                 onOpenDecision = requestOrOpenDecision,
+                                onPlanner = { navController.popBackStack() },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -151,10 +166,7 @@ class MainActivity : ComponentActivity() {
                                 onExternalSearch = decisionViewModel::markDecisionExternalSearch,
                                 onAddToRoute = { selectedCard ->
                                     if (!decisionViewModel.nearbyEnabled || selectedCard.id.startsWith("ai_fallback_")) {
-                                        val query = Uri.encode(selectedCard.routeKeyword ?: selectedCard.title)
-                                        runCatching { startActivity(Intent(Intent.ACTION_VIEW,
-                                            Uri.parse("https://uri.amap.com/search?keyword=$query&city=武汉"))) }
-                                            .onFailure { Toast.makeText(composeContext, "无法打开地图", Toast.LENGTH_SHORT).show() }
+                                        openVenue(composeContext, selectedCard.routeKeyword ?: selectedCard.title)
                                         return@DecisionScreen
                                     }
                                     decisionViewModel.markDecisionNavigation(selectedCard)
