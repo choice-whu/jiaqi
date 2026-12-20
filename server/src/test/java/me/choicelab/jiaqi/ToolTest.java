@@ -84,7 +84,7 @@ class ToolTest {
             .withProperty("AMAP_URL", base)
             .withProperty("WEATHER_ENABLED", "true")
             .withProperty("WEATHER_URL", base + "/weather");
-    planner = new Planner(new Tools(json, env), json);
+    planner = new Planner(new Tools(json, env, org.mockito.Mockito.mock(DailyQuota.class)), json);
   }
 
   @AfterEach

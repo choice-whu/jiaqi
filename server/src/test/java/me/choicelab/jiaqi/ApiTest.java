@@ -25,6 +25,34 @@ class ApiTest {
   @Autowired JdbcTemplate db;
   @Autowired Jobs jobs;
 
+  @Autowired DailyQuota quota;
+
+  @Test
+  void concurrentRequestsShareTheDailyLimit() throws Exception {
+    db.update("delete from provider_usage where provider='TEST'");
+    try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var calls =
+          java.util.stream.IntStream.range(0, 30)
+              .mapToObj(
+                  i ->
+                      pool.submit(
+                          () -> {
+                            try {
+                              quota.take("TEST", 7);
+                              return 1;
+                            } catch (java.io.IOException exhausted) {
+                              return 0;
+                            }
+                          }))
+              .toList();
+      int successes = 0;
+      for (var call : calls) successes += call.get();
+      assertThat(successes).isEqualTo(7);
+      assertThatThrownBy(() -> quota.take("TEST", 7)).isInstanceOf(java.io.IOException.class);
+      quota.take("ANOTHER", 1);
+    }
+  }
+
   private Cookie visitor() throws Exception {
     return mvc.perform(get("/api/config").header("X-Jiaqi", "1"))
         .andExpect(status().isOk())

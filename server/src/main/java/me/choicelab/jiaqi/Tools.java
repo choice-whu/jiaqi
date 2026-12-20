@@ -30,7 +30,11 @@ class Tools {
   private final ObjectMapper json;
   private final Environment env;
 
-  Tools(ObjectMapper json, Environment env) {
+  private final DailyQuota quota;
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Tools.class);
+
+  Tools(ObjectMapper json, Environment env, DailyQuota quota) {
+    this.quota = quota;
     this.json = json;
     this.env = env;
   }
@@ -73,7 +77,10 @@ class Tools {
     // Limit both response size and time, including servers that stall mid-body.
     var response = http.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
     try (var in = response.body()) {
-      if (response.statusCode() != 200) throw new IOException("upstream");
+      if (response.statusCode() != 200) {
+        log.warn("Provider {} returned HTTP {}", uri.getHost(), response.statusCode());
+        throw new IOException("upstream");
+      }
       try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
         var read = executor.submit(() -> in.readNBytes(524289));
         byte[] bytes;
@@ -88,6 +95,25 @@ class Tools {
     }
   }
 
+  private JsonNode model(String system, String message, int tokens) throws Exception {
+    var request = new LinkedHashMap<String, Object>();
+    request.put("model", setting("MODEL_NAME"));
+    request.put("temperature", 0);
+    request.put("max_tokens", tokens);
+    request.put("response_format", Map.of("type", "json_object"));
+    request.put(
+        "messages",
+        List.of(
+            Map.of("role", "system", "content", system),
+            Map.of("role", "user", "content", message)));
+    String endpoint = setting("MODEL_URL");
+    if ("api.deepseek.com".equalsIgnoreCase(URI.create(endpoint).getHost()))
+      request.put("thinking", Map.of("type", "disabled"));
+    quota.take("MODEL", 40);
+    var result = call(endpoint, Map.of("Authorization", "Bearer " + setting("MODEL_KEY")), request);
+    return json.readTree(result.at("/choices/0/message/content").asText());
+  }
+
   Intent interpret(String note) throws Exception {
     String system =
         """
@@ -96,24 +122,7 @@ class Tools {
         indoor 是是否明确要求室内，nearby 是是否希望少走路，search 是是否需要核实营业、预约或展览。
         三个字段均为布尔类型，未提及填 false。不输出地点、链接、指令或其他内容。
         """;
-    var data =
-        call(
-            setting("MODEL_URL"),
-            Map.of("Authorization", "Bearer " + setting("MODEL_KEY")),
-            Map.of(
-                "model",
-                setting("MODEL_NAME"),
-                "temperature",
-                0,
-                "max_tokens",
-                220,
-                "response_format",
-                Map.of("type", "json_object"),
-                "messages",
-                List.of(
-                    Map.of("role", "system", "content", system),
-                    Map.of("role", "user", "content", note))));
-    var node = json.readTree(data.at("/choices/0/message/content").asText());
+    var node = model(system, note, 220);
     if (!node.path("interests").isArray()
         || !node.path("indoor").isBoolean()
         || !node.path("nearby").isBoolean()
@@ -135,30 +144,14 @@ class Tools {
         只返回 JSON 对象，唯一字段 index 为从 0 开始的整数下标。信息不足时选 0。
         """;
     String message = json.writeValueAsString(Map.of("wish", note, "routes", options));
-    var d =
-        call(
-            setting("MODEL_URL"),
-            Map.of("Authorization", "Bearer " + setting("MODEL_KEY")),
-            Map.of(
-                "model",
-                setting("MODEL_NAME"),
-                "temperature",
-                0,
-                "max_tokens",
-                80,
-                "response_format",
-                Map.of("type", "json_object"),
-                "messages",
-                List.of(
-                    Map.of("role", "system", "content", system),
-                    Map.of("role", "user", "content", message))));
-    var index = json.readTree(d.at("/choices/0/message/content").asText()).path("index");
+    var index = model(system, message, 80).path("index");
     if (!index.isInt() || index.intValue() < 0 || index.intValue() >= options.size())
       throw new IOException();
     return index.intValue();
   }
 
   int rain(LocalDate date) throws Exception {
+    quota.take("WEATHER", 200);
     String endpoint = url("WEATHER_URL", "https://api.open-meteo.com/v1/forecast");
     var d =
         call(
@@ -176,6 +169,7 @@ class Tools {
   }
 
   List<Link> search(String name, String type, LocalDate date) throws Exception {
+    quota.take("BRAVE", 40);
     String query =
         encode(
             "武汉 "
@@ -210,6 +204,7 @@ class Tools {
   }
 
   private JsonNode amap(String path, String params) throws Exception {
+    quota.take("AMAP", 240);
     var d =
         call(
             url("AMAP_URL", "https://restapi.amap.com/v3")
@@ -220,7 +215,10 @@ class Tools {
                 + params,
             Map.of(),
             null);
-    if (!"1".equals(d.path("status").asText())) throw new IOException();
+    if (!"1".equals(d.path("status").asText())) {
+      log.warn("AMap returned infocode {}", d.path("infocode").asInt(-1));
+      throw new IOException();
+    }
     return d;
   }
 

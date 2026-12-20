@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: jiaqi-agent
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: feat/jiaqi-date-agent
+    rootDir: server
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: WEATHER_ENABLED
+        value: "true"
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xmx220m -Xss512k -XX:MaxDirectMemorySize=40m"
+      - key: PGHOST
+        fromDatabase:
+          name: jiaqi-postgres
+          property: host
+      - key: PGPORT
+        fromDatabase:
+          name: jiaqi-postgres
+          property: port
+      - key: PGDATABASE
+        fromDatabase:
+          name: jiaqi-postgres
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: jiaqi-postgres
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: jiaqi-postgres
+          property: password
+
+databases:
+  - name: jiaqi-postgres
+    region: singapore
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []

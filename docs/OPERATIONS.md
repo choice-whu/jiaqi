@@ -18,6 +18,14 @@ JAR 从进程环境读取变量。`.env` 供 Compose 读取，直接运行 JAR �
 
 [高德地点检索](https://lbs.amap.com/api/webservice/guide/api/search/) · [路径规划](https://lbs.amap.com/api/webservice/guide/api/direction/) · [Open-Meteo](https://open-meteo.com/en/docs) · [Brave Search](https://api-dashboard.search.brave.com/documentation/services/web-search)
 
+## Render 公网体验环境
+
+根目录 `render.yaml` 指向 `feat/jiaqi-date-agent`，手动同步。蓝图只创建新加坡的免费 Web 服务和内网 PostgreSQL，应用根据数据库引用组装 JDBC 地址。部署前核对分支和免费计划，勿将凭据写入 YAML。体验环境空闲后需冷启动，[免费数据库在创建 30 天后到期](https://render.com/docs/free)，提前迁移数据或停用服务。
+
+在 Web 服务环境中按需设置上表中的密钥。DeepSeek 可用 `MODEL_URL=https://api.deepseek.com/chat/completions` 和 `MODEL_NAME=deepseek-flash`。启用后实际提交含偏好的规划，分别查看意图提取与选路记录、步行实测标记、网页来源和天气记录。仅凭 /api/config 无法验收。
+
+按北京时间自然日累计所有访客的外部调用。默认 `MODEL_DAILY_LIMIT=40`、`AMAP_DAILY_LIMIT=240`、`BRAVE_DAILY_LIMIT=40`、`WEATHER_DAILY_LIMIT=200`，一次规划可能多次调用。每次请求前在数据库扣一次，失败也计数，耗尽时采用降级流程。仍应在提供方单独设置费用限额。
+
 ## PostgreSQL 与容器
 
 1. 从 `.env.example` 复制 `.env`。生成独立随机数据库密码，按需填入其他服务配置。只在本机 HTTP 验收时将 `COOKIE_SECURE` 改为 `false`。不要将密钥写入源码、构建参数或日志。

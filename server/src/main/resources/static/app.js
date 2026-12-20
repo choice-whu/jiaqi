@@ -37,7 +37,7 @@ async function api(path, method = "GET", obj) {
     method,
     headers: { "X-Jiaqi": "1", "Content-Type": "application/json" },
     body: method === "POST" ? JSON.stringify(obj || {}) : undefined,
-    signal: AbortSignal.timeout(16000),
+    signal: AbortSignal.timeout(90000),
   });
   let data = await res.json().catch(() => null);
   if (!res.ok)
