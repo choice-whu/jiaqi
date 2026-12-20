@@ -365,26 +365,60 @@ class Tools {
           || name.chars().anyMatch(Character::isISOControl)
           || name.length() > 60
           || name.matches(".*(停业|暂停营业|已关闭|装修中|停车场|出入口).*")) continue;
-      String[] xy = item.path("location").asText().split(",");
-      if (xy.length != 2) continue;
-      var pt = new Point(Double.parseDouble(xy[0]), Double.parseDouble(xy[1]));
-      if (Math.hypot((pt.lng - p.lng()) * 96000, (pt.lat - p.lat()) * 111000) <= 450)
-        return new Nearby(name, pt);
+      var pt = coordinates(item);
+      if (pt != null && distance(p, pt) <= 450) return new Nearby(name, pt);
     }
     throw new IOException();
   }
 
+  private static Point coordinates(JsonNode item) {
+    String[] xy = item.path("location").asText().split(",", -1);
+    if (xy.length != 2) return null;
+    try {
+      return new Point(Double.parseDouble(xy[0]), Double.parseDouble(xy[1]));
+    } catch (NumberFormatException ignored) {
+      return null;
+    }
+  }
+
+  private static double distance(Place p, Point pt) {
+    return Math.hypot((pt.lng - p.lng()) * 96000, (pt.lat - p.lat()) * 111000);
+  }
+
+  // Keep the outing label for display. Match only known names, never a parking lot
+  // or ticket booth whose name happens to include the landmark.
+  private static final Map<String, Set<String>> LANDMARK_NAMES =
+      Map.of(
+          "江汉关大楼外景", Set.of("江汉关大楼"),
+          "汉街西段", Set.of("汉街", "楚河汉街"),
+          "汉秀剧场外广场", Set.of("汉秀剧场"),
+          "光谷世界城步行街", Set.of("世界城光谷步行街"),
+          "光谷意大利风情街", Set.of("意大利风情街"),
+          "东湖行吟阁", Set.of("行吟阁"));
+
   Point locate(Place p, String name) throws Exception {
     var data = amap("/place/text", "city=420100&citylimit=true&offset=5&keywords=" + encode(name));
-    for (var item : data.path("pois")) {
-      if (!item.path("name").asText().contains(name)) continue;
-      String[] xy = item.path("location").asText().split(",");
-      if (xy.length != 2) continue;
-      var point = new Point(Double.parseDouble(xy[0]), Double.parseDouble(xy[1]));
-      if (Math.hypot((point.lng - p.lng()) * 96000, (point.lat - p.lat()) * 111000) < 1200)
-        return point;
+    return matchPlace(p, name, data.path("pois"));
+  }
+
+  static Point matchPlace(Place p, String name, JsonNode pois) throws IOException {
+    Set<String> aliases =
+        name.equals(p.name()) ? LANDMARK_NAMES.getOrDefault(name, Set.of()) : Set.of();
+    double best = name.equals(p.name()) ? 1200 : 450;
+    Point result = null;
+    for (var item : pois) {
+      String candidate = item.path("name").asText().strip();
+      if (!candidate.equals(name) && !aliases.contains(candidate)) continue;
+      var point = coordinates(item);
+      if (point == null) continue;
+      double meters = distance(p, point);
+      if (meters < best) {
+        result = point;
+        best = meters;
+      }
     }
-    throw new IOException();
+    if (result == null) throw new IOException();
+    return result;
   }
 
   int walk(Point a, Point b) throws Exception {

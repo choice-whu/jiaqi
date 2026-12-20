@@ -116,6 +116,37 @@ class ToolTest {
   }
 
   @Test
+  void landmarkLookupUsesKnownNamesAndNearestValidPoint() throws Exception {
+    var choices =
+        json.readTree(
+            """
+            [
+              {"name":"江汉关大楼停车场","location":"114.2927,30.5778"},
+              {"name":"江汉关大楼","location":"bad,coordinate"},
+              {"name":"江汉关大楼","location":"114.30,30.58"},
+              {"name":"江汉关大楼","location":"114.297,30.576"}
+            ]
+            """);
+    var p = Catalog.find("j1");
+    assertThat(Tools.matchPlace(p, p.name(), choices)).isEqualTo(new Tools.Point(114.297, 30.576));
+  }
+
+  @Test
+  void rejectsUnrelatedOrDistantResultsEvenWhenTheyContainTheName() throws Exception {
+    var choices =
+        json.readTree(
+            """
+            [
+              {"name":"汉秀剧场外广场售票处","location":"114.3467,30.5570"},
+              {"name":"汉秀剧场","location":"114.50,30.55"}
+            ]
+            """);
+    var p = Catalog.find("h5");
+    assertThatThrownBy(() -> Tools.matchPlace(p, p.name(), choices))
+        .isInstanceOf(IOException.class);
+  }
+
+  @Test
   void replanAfterLongWalkAndSanitizeSearch() throws Exception {
     var p = run();
     assertThat(p.rounds()).isBetween(2, 3);
