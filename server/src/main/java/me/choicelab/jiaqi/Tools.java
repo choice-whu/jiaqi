@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static me.choicelab.jiaqi.Catalog.*;
 
 import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.databind.node.*;
 import java.io.*;
 import java.net.*;
 import java.net.http.*;
@@ -30,7 +31,7 @@ class Tools {
   private final ObjectMapper json;
   private final Environment env;
 
-  private final DailyQuota quota;
+  final DailyQuota quota;
   private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Tools.class);
 
   Tools(ObjectMapper json, Environment env, DailyQuota quota) {
@@ -46,7 +47,7 @@ class Tools {
   Map<String, Boolean> capabilities() {
     return Map.of(
         "model",
-        !setting("MODEL_KEY").isBlank()
+        (!setting("MODEL_KEY").isBlank() || setting("MODEL_URL").startsWith("http://127.0.0.1:"))
             && !setting("MODEL_NAME").isBlank()
             && !setting("MODEL_URL").isBlank(),
         "map",
@@ -57,7 +58,66 @@ class Tools {
         Boolean.parseBoolean(setting("WEATHER_ENABLED")));
   }
 
+  boolean deepSeek() {
+    return !setting("MODEL_KEY").isBlank()
+        && !setting("MODEL_NAME").isBlank()
+        && Set.of(
+                "https://api.deepseek.com/chat/completions",
+                "https://api.deepseek.com/v1/chat/completions")
+            .contains(setting("MODEL_URL"));
+  }
+
+  String searchProvider() {
+    return searchEnabled() ? "BRAVE" : "OFF";
+  }
+
+  boolean searchEnabled() {
+    return !setting("BRAVE_KEY").isBlank();
+  }
+
+  Map<String, Boolean> agentCapabilities() {
+    var flags = new HashMap<>(capabilities());
+    flags.put("model", deepSeek());
+    return flags;
+  }
+
+  JsonNode decide(Object menu, JsonNode state) throws Exception {
+    String endpoint = setting("MODEL_URL");
+    var request =
+        Store.obj(
+            "model",
+            setting("MODEL_NAME"),
+            "temperature",
+            0,
+            "max_tokens",
+            180,
+            "tools",
+            menu,
+            "tool_choice",
+            "required",
+            "messages",
+            List.of(
+                Map.of(
+                    "role",
+                    "system",
+                    "content",
+                    "你是武汉行程调度员。根据目标和上轮结果选择一个尚未执行的工具。先核验必去场馆开放信息，雨天优先室内，费用超限优先低价。只用给出的参数，不输出解释。"),
+                Map.of("role", "user", "content", state.toString())));
+    if ("api.deepseek.com".equalsIgnoreCase(URI.create(endpoint).getHost())) {
+      request.set("thinking", Store.obj("type", "disabled"));
+      request.put("tool_choice", "auto");
+    }
+    quota.take("MODEL", 40);
+    return call(
+        endpoint,
+        setting("MODEL_KEY").isBlank()
+            ? Map.of()
+            : Map.of("Authorization", "Bearer " + setting("MODEL_KEY")),
+        request);
+  }
+
   private String url(String name, String base) {
+    if (env.matchesProfiles("render")) return base;
     return env.getProperty(name, base);
   }
 
@@ -65,7 +125,7 @@ class Tools {
     return URLEncoder.encode(value, UTF_8);
   }
 
-  private JsonNode call(String address, Map<String, String> headers, Object body) throws Exception {
+  JsonNode call(String address, Map<String, String> headers, Object body) throws Exception {
     var response = fetch(address, headers, body);
     try (var stream = response.body()) {
       return parse(response, stream);
@@ -77,7 +137,16 @@ class Tools {
     URI uri = URI.create(address);
     if (!"https".equals(uri.getScheme()) && !"127.0.0.1".equals(uri.getHost()))
       throw new IOException("HTTPS required");
-    var req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(body == null ? 5 : 12));
+    var req =
+        HttpRequest.newBuilder(uri)
+            .timeout(
+                Duration.ofSeconds(
+                    switch (uri.getHost()) {
+                      case "maps.mail.ru" -> 16;
+                      case "routing.openstreetmap.de" -> 9;
+                      case "cn.bing.com" -> 7;
+                      default -> body == null ? 5 : 12;
+                    }));
     headers.forEach(req::header);
     if (body != null)
       req.header("Content-Type", "application/json")
@@ -89,7 +158,7 @@ class Tools {
   private JsonNode parse(HttpResponse<InputStream> response, InputStream in) throws Exception {
     if (response.statusCode() != 200) {
       log.warn("Provider {} returned HTTP {}", response.uri().getHost(), response.statusCode());
-      throw new IOException("upstream");
+      throw new IOException(response.statusCode() == 429 ? "QUOTA_EXCEEDED" : "UPSTREAM");
     }
     try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
       var read = executor.submit(() -> in.readNBytes(524289));
@@ -132,12 +201,16 @@ class Tools {
         三个字段均为布尔类型，未提及填 false。不输出地点、链接、指令或其他内容。
         """;
     var node = model(system, note, 220);
-    if (!node.path("interests").isArray()
+    if (node.size() != 4
+        || !node.path("interests").isArray()
         || !node.path("indoor").isBoolean()
         || !node.path("nearby").isBoolean()
         || !node.path("search").isBoolean()) throw new IOException();
     List<String> types = new ArrayList<>();
-    for (var v : node.get("interests")) if (TYPES.contains(v.asText())) types.add(v.asText());
+    for (var v : node.get("interests")) {
+      if (TYPES.contains(v.asText())) types.add(v.asText());
+      else if (DailyQuota.meter.get() != null) throw new IOException();
+    }
     return new Intent(
         types.stream().distinct().toList(),
         node.get("indoor").booleanValue(),
@@ -164,9 +237,7 @@ class Tools {
   private record CachedDay(int probability, Instant until) {}
 
   private final Map<LocalDate, CachedDay> daily = new HashMap<>();
-  private Instant nextPrimary = Instant.EPOCH, nextBackup = Instant.EPOCH;
-  private JsonNode series;
-  private String modified;
+  private Instant nextPrimary = Instant.EPOCH;
   private final java.util.concurrent.locks.Lock forecastLock =
       new java.util.concurrent.locks.ReentrantLock();
 
@@ -188,56 +259,9 @@ class Tools {
       if (cached != null)
         return new Forecast(
             cached.probability >= 60, "武汉当日最高降水概率 " + cached.probability + "%（Open-Meteo）");
-      if (!setting("WEATHER_URL").isEmpty() && setting("BACKUP_WEATHER_URL").isEmpty())
-        throw new IOException();
-      if (!now.isBefore(nextBackup)) {
-        nextBackup = now.plusSeconds(600);
-        try {
-          loadBackup(now);
-        } catch (Exception e) {
-          series = null;
-          modified = null;
-          throw e;
-        }
-      }
-      if (series == null) throw new IOException();
-      return windowForecast(series, b);
+      throw new IOException("WEATHER_UNAVAILABLE");
     } finally {
       forecastLock.unlock();
-    }
-  }
-
-  private void loadBackup(Instant now) throws Exception {
-    quota.take("WEATHER", 200);
-    String address =
-        url(
-            "BACKUP_WEATHER_URL",
-            "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=30.56&lon=114.33");
-    var headers = new HashMap<String, String>();
-    headers.put("User-Agent", "Jiaqi/1.1.1 https://github.com/choice-whu/jiaqi");
-    if (modified != null) headers.put("If-Modified-Since", modified);
-    var response = fetch(address, headers, null);
-    try (var stream = response.body()) {
-      if (response.statusCode() != 304 || series == null) {
-        series = parse(response, stream).at("/properties/timeseries");
-        if (!series.isArray() || series.isEmpty()) throw new IOException();
-        modified = response.headers().firstValue("Last-Modified").orElse(null);
-      }
-      nextBackup = now.plusSeconds(3600);
-      response
-          .headers()
-          .firstValue("Expires")
-          .ifPresent(
-              raw -> {
-                try {
-                  var expires =
-                      ZonedDateTime.parse(
-                              raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-                          .toInstant();
-                  if (expires.isAfter(nextBackup)) nextBackup = expires;
-                } catch (java.time.format.DateTimeParseException ignored) {
-                }
-              });
     }
   }
 
@@ -286,7 +310,93 @@ class Tools {
     return n;
   }
 
+  static List<Link> exaLinks(String payload, String name) throws IOException {
+    var links = new LinkedHashMap<String, Link>();
+    String reply = payload.strip();
+    if (!reply.startsWith("{"))
+      reply =
+          reply
+              .lines()
+              .filter(l -> l.startsWith("data:"))
+              .map(l -> l.substring(5).strip())
+              .filter(l -> l.startsWith("{"))
+              .findFirst()
+              .orElseThrow(() -> new IOException("UPSTREAM"));
+    var data = Store.JSON.readTree(reply);
+    if (data.path("id").asInt() != 1
+        || data.has("error")
+        || data.at("/result/isError").asBoolean()
+        || !data.at("/result/content").isArray()) throw new IOException("UPSTREAM");
+    for (var item : data.at("/result/content")) {
+      if (!"text".equals(item.path("type").asText())) continue;
+      for (String block : item.path("text").asText().replace("\r", "").split("(?m)(?=^Title: )")) {
+        var lines = block.split("\n", 3);
+        if (lines.length < 2 || !lines[0].startsWith("Title: ") || !lines[1].startsWith("URL: "))
+          continue;
+        String title = lines[0].substring(7).strip(), url = lines[1].substring(5).strip();
+        if (title.isBlank()
+            || title.length() > 180
+            || url.length() > 1200
+            || !block.replaceAll("\\s+", "").contains(name.replaceAll("\\s+", ""))) continue;
+        try {
+          var uri = URI.create(url);
+          if (!"https".equalsIgnoreCase(uri.getScheme())
+              || uri.getUserInfo() != null
+              || uri.getPort() != -1
+              || uri.getHost() == null
+              || !uri.getHost().matches("[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}")) continue;
+          links.putIfAbsent(url, new Link(title, uri.toASCIIString()));
+        } catch (IllegalArgumentException ignored) {
+        }
+        if (links.size() == 5) return List.copyOf(links.values());
+      }
+    }
+    return List.copyOf(links.values());
+  }
+
+  static List<Link> rssLinks(String xml, String subject) throws IOException {
+    if (xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY"))
+      throw new IOException("UNTRUSTED_SOURCE");
+    var doc = org.jsoup.Jsoup.parse(xml, "", org.jsoup.parser.Parser.xmlParser());
+    if (doc.selectFirst("rss > channel") == null) throw new IOException("UPSTREAM");
+    var links = new LinkedHashMap<String, Link>();
+    for (var it : doc.select("channel > item")) {
+      String title = it.select("title").text().strip(), url = it.select("link").text().strip();
+      if (title.isBlank()
+          || title.length() > 180
+          || url.length() > 1200
+          || !(title + it.select("description").text()).contains(subject)) continue;
+      try {
+        URI uri = URI.create(url);
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+            || uri.getUserInfo() != null
+            || uri.getPort() != -1
+            || uri.getHost() == null
+            || !uri.getHost().matches("[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}")) continue;
+        links.putIfAbsent(url, new Link(title, uri.toASCIIString()));
+      } catch (IllegalArgumentException ignored) {
+      }
+      if (links.size() == 5) break;
+    }
+    return List.copyOf(links.values());
+  }
+
   List<Link> search(String name, String type, LocalDate date) throws Exception {
+    return search(name, type, date, null, null);
+  }
+
+  JsonNode localDetails(JsonNode ids) throws Exception {
+    quota.take("BRAVE_LOCAL", 40);
+    String query =
+        String.join("&", TripAgent.strings(ids).stream().map(id -> "ids=" + encode(id)).toList());
+    return call(
+        "https://api.search.brave.com/res/v1/local/pois?" + query,
+        Map.of("X-Subscription-Token", setting("BRAVE_KEY")),
+        null);
+  }
+
+  List<Link> search(String name, String type, LocalDate date, ObjectNode ctx, String key)
+      throws Exception {
     quota.take("BRAVE", 40);
     String query =
         encode(
@@ -299,18 +409,25 @@ class Tools {
     var data =
         call(
             url("SEARCH_URL", "https://api.search.brave.com/res/v1/web/search")
-                + "?count=4&q="
+                + "?count=8&search_lang=zh-hans&q="
                 + query,
             Map.of("X-Subscription-Token", setting("BRAVE_KEY")),
             null);
     List<Link> links = new ArrayList<>();
+    if (ctx != null) {
+      var ids = MerchantHours.ids(data.at("/locations/results"), name);
+      if (!ids.isEmpty()) ctx.withObject("/localIds").set(key, ids);
+    }
     for (var item : data.at("/web/results")) {
       try {
         URI uri = URI.create(item.path("url").asText());
         String title = item.path("title").asText().strip();
         if ("https".equals(uri.getScheme())
             && uri.getHost() != null
+            && uri.getHost().matches("[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}")
+            && uri.getPort() == -1
             && uri.getUserInfo() == null
+            && (title + item.path("description").asText()).contains(name)
             && !title.isEmpty()
             && title.length() <= 180
             && uri.toString().length() < 1500) links.add(new Link(title, uri.toASCIIString()));
@@ -321,7 +438,7 @@ class Tools {
     return links;
   }
 
-  private JsonNode amap(String path, String params) throws Exception {
+  JsonNode amap(String path, String params) throws Exception {
     quota.take("AMAP", 240);
     var d =
         call(
@@ -371,7 +488,7 @@ class Tools {
     throw new IOException();
   }
 
-  private static Point coordinates(JsonNode item) {
+  static Point coordinates(JsonNode item) {
     String[] xy = item.path("location").asText().split(",", -1);
     if (xy.length != 2) return null;
     try {

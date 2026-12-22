@@ -1,320 +1,459 @@
 package com.example.dateapp.planner
 
 import android.app.Application
-import android.content.Context
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.example.dateapp.BuildConfig
-import java.io.IOException
+import androidx.lifecycle.*
+import com.example.dateapp.data.local.*
+import java.time.OffsetDateTime
+import kotlin.random.Random
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import okhttp3.HttpUrl
-import org.json.JSONObject
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
 
-enum class Page {
-    PLAN,
-    DETAIL,
-    HISTORY,
-    SERVICE,
-    INVITE,
-}
-
-data class PlannerState(
-    val page: Page = Page.PLAN,
-    val origin: HttpUrl? = null,
-    val caps: Capabilities? = null,
-    val draft: Brief = Brief(),
-    val memory: Boolean = false,
-    val outing: Outing? = null,
-    val history: List<Outing> = emptyList(),
-    val invitation: SharedPlan? = null,
-    val link: String? = null,
-    val pending: Boolean = false,
-    val error: String? = null,
-    val retry: Boolean = false,
-    val info: String? = null,
-    val conversation: List<String> = emptyList(),
+data class Page(
+    val config: Json = Json(),
+    val detail: Json = Json(),
+    val history: List<Json> = emptyList(),
+    val discovery: List<Json> = emptyList(),
+    val preferences: List<Json> = emptyList(),
+    val proposals: List<Json> = emptyList(),
+    val draft: Json = Json(),
+    val tab: Int = 0,
+    val message: String = "",
+    val stage: String = "",
+    val busy: Boolean = false,
+    val offline: Boolean = false,
+    val lastSync: Long = 0,
+    val pending: Int = 0,
+    val challenge: String = "",
+    val notify: Boolean = false,
+    val cursor: String = "",
 )
 
 class PlannerViewModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("planner", Context.MODE_PRIVATE)
-    private val mutable = MutableStateFlow(PlannerState())
-    val state = mutable.asStateFlow()
-    private var work: Job? = null
-    private var retryAction: (() -> Unit)? = null
-    private var service: AgentApi? = null
-    private var previous = Page.PLAN
-    private var beforeSettings = Page.PLAN
+    private val repo = Repository(app)
+    private val wishesDao = AppDatabase.getInstance(app).wishDao()
+    val wishes =
+        wishesDao
+            .getAllWishItems()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val state = MutableStateFlow(Page())
+    val ui = state.asStateFlow()
+    private val page
+        get() = state.value
+
     private val current
-        get() = mutable.value
+        get() = page.detail
 
-    private val api
-        get() = checkNotNull(service)
+    private var load: Job? = null
+    private var polling: Job? = null
+    private var editor: Job? = null
 
-    private val pendingKey
-        get() = "pending:" + current.origin
-
-    init {
-        val url = prefs.getString("url", BuildConfig.PLANNER_URL).orEmpty()
-        serviceUrl(url, BuildConfig.DEBUG)?.let { connect(it) }
+    fun message(s: String) {
+        state.update { it.copy(message = s) }
     }
 
-    private fun update(change: PlannerState.() -> PlannerState) {
-        mutable.value = current.change()
-    }
-
-    private fun runTask(allowRetry: Boolean = true, action: suspend () -> Unit) {
-        if (current.pending) return
-        update { copy(pending = true, error = null, info = null, retry = false) }
-        retryAction = null
-        work =
-            viewModelScope.launch {
-                try {
-                    action()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (e: Exception) {
-                    val code = (e as? HttpException)?.code()
-                    val ok = allowRetry && (code == null || code == 429 || code >= 500)
-                    if (ok) retryAction = { runTask(true, action) }
-                    val reason =
-                        when (code) {
-                            400 ->
-                                runCatching {
-                                        JSONObject(
-                                                (e as HttpException)
-                                                    .response()
-                                                    ?.errorBody()
-                                                    ?.string()
-                                                    .orEmpty()
-                                            )
-                                            .optString("message")
-                                            .take(150)
-                                            .ifBlank { "请检查时间、预算和活动条件" }
-                                    }
-                                    .getOrNull() ?: "请检查时间、预算和活动条件"
-                            401,
-                            403 -> "会话已失效，请重新连接服务"
-                            404 -> "找不到行程，可能已删除或邀请已过期"
-                            409 -> "行程编号冲突，请重新创建"
-                            429 -> "请求有些频繁，请稍后重试"
-                            else ->
-                                if (e is IOException) "暂时连不上佳期。请检查网络和服务地址，可稍后在行程中找回已提交的任务。"
-                                else "服务暂时不可用，请检查服务版本或稍后重试"
-                        }
-                    update { copy(error = reason, retry = ok) }
-                } finally {
-                    if (isActive) update { copy(pending = false) }
-                }
-            }
-    }
-
-    private fun stop() {
-        work?.cancel()
-        retryAction = null
-        update { copy(pending = false, error = null, retry = false, info = null) }
-    }
-
-    fun retry() {
-        retryAction?.invoke()
-    }
-
-    fun message(text: String?) = update { copy(info = text, error = null, retry = false) }
-
-    fun edit(b: Brief) = update { copy(draft = b, error = null, info = null, retry = false) }
-
-    fun rememberVotes(enabled: Boolean) = update { copy(memory = enabled) }
-
-    fun connect(base: HttpUrl) {
-        stop()
-        val changed = current.origin != base
-        if (changed) mutable.value = PlannerState(origin = base)
-        else update { copy(page = Page.PLAN, caps = null) }
-        service = agentService(base, PrivateSession(getApplication(), base))
-        prefs.edit().putString("url", base.toString()).apply()
-        runTask {
-            val caps = api.config()
-            update { copy(caps = caps, draft = draft.authorized(caps)) }
-            val id = prefs.getString(pendingKey, null)
-            if (id != null && current.page == Page.PLAN) {
-                try {
-                    val result = api.get(id)
-                    previous = Page.PLAN
-                    observe(result)
-                } catch (e: HttpException) {
-                    if (e.code() != 404) throw e
-                    prefs.edit().remove(pendingKey).apply()
-                }
-            }
-        }
-    }
-
-    fun settings() {
-        beforeSettings = current.page
-        stop()
-        update { copy(page = Page.SERVICE) }
-    }
-
-    fun home(b: Brief? = null) {
-        stop()
-        update {
-            copy(
-                page = Page.PLAN,
-                draft = b ?: draft,
-                outing = null,
-                invitation = null,
-                link = null,
-            )
-        }
-    }
-
-    fun back() {
-        when (current.page) {
-            Page.DETAIL -> if (previous == Page.HISTORY) history() else home()
-            Page.SERVICE ->
-                when (beforeSettings) {
-                    Page.HISTORY -> history()
-                    Page.DETAIL -> current.outing?.let { open(it.id) } ?: home()
-                    else -> home()
-                }
-            Page.INVITE -> history()
-            else -> home()
-        }
-    }
-
-    fun history() {
-        stop()
-        update {
-            copy(
-                page = Page.HISTORY,
-                link = null,
-                invitation = null,
-                outing = null,
-                history = emptyList(),
-            )
-        }
-        if (service == null) return
-        runTask {
-            val caps = current.caps ?: api.config()
-            val list = api.history()
-            update { copy(caps = caps, history = list) }
-        }
-    }
-
-    fun open(id: String) {
-        if (current.pending) return
-        if (current.page == Page.HISTORY) previous = Page.HISTORY
-        runTask {
-            val item = api.get(id)
-            update { copy(link = null, conversation = emptyList()) }
-            observe(item)
-        }
-    }
-
-    private suspend fun observe(first: Outing) {
-        var result = first
-        val id = result.id
-        update { copy(page = Page.DETAIL, outing = result, draft = result.brief) }
-        var polls = 0
-        while (result.running) {
-            if (polls++ >= 120) {
-                update { copy(info = "规划时间较长，请从我的行程刷新进度") }
-                return
-            }
-            delay(if (polls <= 6) 900L else 2000L)
-            result = api.get(id)
-            update { copy(outing = result) }
-        }
-        if (prefs.getString(pendingKey, null) == id) prefs.edit().remove(pendingKey).apply()
-    }
-
-    fun create(brief: Brief = current.draft, replace: String? = null, change: String? = null) {
-        val caps = current.caps ?: return settings()
-        if (current.pending) return
-        brief.validation()?.let {
-            message(it)
+    private fun run(task: suspend () -> Unit) {
+        if (load?.isActive == true) {
+            message("上次操作仍在同步，请稍后再试")
             return
         }
-        val item = current.outing
-        val request =
-            CreatePlan(
-                if (replace == null) brief.authorized(caps) else brief,
-                current.memory,
-                if (replace == null) null else item?.id,
-                replace,
+        load =
+            viewModelScope.launch {
+                state.update { it.copy(busy = true, message = "") }
+                try {
+                    serial.withLock { task() }
+                } catch (e: HttpException) {
+                    val msg =
+                        runCatching {
+                                e.response()?.errorBody()?.string()?.parse()?.text("message")
+                            }
+                            .getOrNull()
+                    if (e.code() == 412) {
+                        val old = current
+                        val new = runCatching { repo.detail(old.text("id")) }.getOrNull()
+                        state.update {
+                            it.copy(
+                                detail = new ?: old,
+                                pending = repo.dao.queue(repo.scope).size,
+                                message =
+                                    "版本冲突，已保留待传记录。原版本 " +
+                                        old.num("revision") +
+                                        "，云端 " +
+                                        new?.num("revision") +
+                                        "。请核对进度。",
+                            )
+                        }
+                    } else message(msg ?: "请求失败（" + e.code() + "），请刷新")
+                } catch (e: java.io.IOException) {
+                    offline()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    message(
+                        if (e is IllegalArgumentException) e.message ?: "请检查输入" else "未能完成操作，请刷新重试"
+                    )
+                } finally {
+                    state.update { it.copy(busy = false) }
+                }
+            }
+    }
+
+    private suspend fun offline() {
+        val cached = repo.dao.all(repo.scope)
+        val row = cached.find { it.outing == current.text("id") } ?: cached.firstOrNull()
+        val o = row?.let { repo.projected(it.payload.parse()) } ?: Json()
+        val count = repo.dao.queue(repo.scope).size
+        state.update {
+            it.copy(
+                offline = true,
+                history = cached.map { r -> r.payload.parse() },
+                detail = o,
+                lastSync = row?.synced ?: 0,
+                pending = count,
+                message = "连接中断 · 显示本机记录，云端操作尚未确认",
             )
-        val turns = if (change == null) emptyList() else (current.conversation + change).takeLast(4)
-        if (current.page == Page.PLAN) previous = Page.PLAN
-        runTask {
-            // Replaying an interrupted POST uses exactly the same idempotency key.
-            val result = api.create(request)
-            prefs.edit().putString(pendingKey, request.id).apply()
-            update { copy(link = null, conversation = turns) }
-            observe(result)
         }
     }
 
-    fun remove(id: String?) {
-        stop()
-        runTask {
-            if (id == null) api.clear() else api.delete(id)
-            if (id == null || prefs.getString(pendingKey, null) == id)
-                prefs.edit().remove(pendingKey).apply()
-            update {
-                copy(
-                    page = Page.HISTORY,
-                    outing = null,
-                    link = null,
-                    history = emptyList(),
-                    conversation = emptyList(),
-                    draft = Brief(),
+    fun resume() = run { refresh() }
+
+    private suspend fun refresh() {
+        val c = repo.init()
+        val saved = repo.value("draft")
+        val enabled = repo.value("notify") == "yes"
+        state.update {
+            if (it.config.text("ownerId") != c.text("ownerId"))
+                Page(
+                    config = c,
+                    tab = if (it.config.has("ownerId")) 0 else it.tab,
+                    draft =
+                        if (!it.config.has("ownerId") && it.draft.size() > 0) it.draft
+                        else if (saved.isEmpty()) Json() else saved.parse(),
+                    notify = enabled,
+                    busy = true,
                 )
+            else it.copy(config = c, offline = false, notify = enabled)
+        }
+        repo.flush()
+        val all = history()
+        if (page.tab == 1) {
+            val places = repo.read("discovery").list("items")
+            state.update { it.copy(discovery = places) }
+        }
+        val messages = repo.api.read("api/v2/inbox").asJsonArray.map { it.asJsonObject }
+        for (m in messages.take(6)) {
+            if (m.text("kind") in setOf("INVALID", "REVIEW", "ADOPTED", "RESULT")) {
+                val changed =
+                    runCatching { repo.detail(m.text("outingId")) }.getOrNull() ?: continue
+                if (changed.flag("needsAttention")) message("行程有变化，请打开行程查看")
             }
-            val items = api.history()
-            update { copy(history = items, info = if (id == null) "所有行程已清空" else "已删除行程和关联邀请") }
+            repo.send("inbox/" + m.text("id"), Json())
+        }
+        val id =
+            repo.value("last").ifBlank {
+                all.firstOrNull { it.text("state") in setOf("PLANNED", "IN_PROGRESS") }
+                    ?.text("id")
+                    .orEmpty()
+            }
+        if (id.isNotEmpty()) {
+            try {
+                show(id, false)
+            } catch (e: HttpException) {
+                if (e.code() != 404) throw e
+                repo.dao.erase(repo.scope, id)
+                repo.save("last", "")
+                state.update { it.copy(detail = Json(), proposals = emptyList()) }
+            }
         }
     }
 
-    fun vote(value: Int) {
-        val item = current.outing ?: return
-        val next = if (item.reaction == value) 0 else value
-        runTask {
-            api.vote(item.id, next)
-            update {
-                copy(
-                    outing = item.copy(reaction = next),
-                    info = if (next == 0) "已取消评价" else "已记录，可在规划时选择参考评价",
+    private suspend fun history(more: Boolean = false): List<Json> {
+        val h = repo.read("outings" + if (more) "?cursor=" + page.cursor else "")
+        val all = (if (more) page.history else emptyList()) + h.list("items")
+        state.update { it.copy(history = all, cursor = h.text("nextCursor")) }
+        return all
+    }
+
+    fun export(uri: android.net.Uri) = run {
+        val data = repo.read("me/export")
+        withContext(Dispatchers.IO) {
+            requireNotNull(getApplication<Application>().contentResolver.openOutputStream(uri))
+                .bufferedWriter()
+                .use { it.write(data.toString()) }
+        }
+        message("已导出个人数据，请妥善保管")
+    }
+
+    fun more() = run { history(true) }
+
+    fun tab(i: Int) {
+        state.update { it.copy(tab = i, message = "") }
+        if (i == 1)
+            run {
+                val places = repo.read("discovery").list("items")
+                state.update { it.copy(discovery = places) }
+            }
+        if (i == 2 && !page.offline) run { history() }
+        if (i == 3) run { memories() }
+    }
+
+    private suspend fun memories() {
+        val items = repo.api.read("api/v2/me/preferences").asJsonArray.map { it.asJsonObject }
+        state.update { it.copy(preferences = items) }
+    }
+
+    fun draft(b: Json) {
+        state.update { it.copy(draft = b) }
+        editor?.cancel()
+        val scope = repo.scope
+        editor =
+            viewModelScope.launch {
+                delay(150)
+                serial.withLock {
+                    if (scope == repo.scope && scope.isNotEmpty()) repo.save("draft", b.toString())
+                }
+            }
+    }
+
+    fun create(body: Json) = run {
+        require(!page.offline && repo.scope.isNotBlank()) { "请先连接服务" }
+        val previous = repo.value("create")
+        val request =
+            if (previous.isNotEmpty() && previous.parse().child("body") == body)
+                previous.parse().text("key")
+            else uid()
+        repo.save("create", json("key" to request, "body" to body).toString())
+        val j = repo.send("outings", body, request = request)
+        repo.save("last", j.text("outingId"))
+        repo.save("create", "")
+        show(j.text("outingId"))
+        history()
+    }
+
+    fun open(id: String) = run {
+        if (page.offline) {
+            val row = repo.dao.all(repo.scope).first { it.outing == id }
+            val o = repo.projected(row.payload.parse())
+            state.update {
+                it.copy(detail = o, lastSync = row.synced, tab = 2, proposals = emptyList())
+            }
+        } else show(id)
+    }
+
+    private suspend fun show(id: String, jump: Boolean = true) {
+        val o = repo.detail(id)
+        repo.save("last", id)
+        val j = o.child("job")
+        val ps = mutableListOf<Json>()
+        val allowed = j.child("result").list("candidates").map { it.text("planId") }
+        if (
+            j.text("state") == "SUCCEEDED" &&
+                o.text("state") in setOf("DRAFT", "PLANNED", "IN_PROGRESS")
+        ) {
+            val versions = o.list("versions")
+            val proposals =
+                versions
+                    .takeWhile {
+                        it.text("state") == "PROPOSED" && it.text("jobId") == j.text("id")
+                    }
+                    .take(4)
+            for (p in
+                proposals.sortedBy {
+                    if (it.text("validation") == "PASS") -1 else allowed.indexOf(it.text("id"))
+                }) {
+                val pid = p.text("id")
+                if (pid in allowed || p.text("validation") == "PASS")
+                    ps.add(repo.read("outings/$id/plans/$pid"))
+            }
+        }
+        state.update {
+            it.copy(
+                detail = o,
+                tab = if (jump) 2 else it.tab,
+                proposals = ps,
+                offline = false,
+                pending = repo.dao.queue(repo.scope).size,
+                lastSync = System.currentTimeMillis(),
+                stage = "",
+            )
+        }
+        if (j.text("state") in setOf("QUEUED", "RUNNING")) watch(id, j.text("id"))
+    }
+
+    private fun watch(out: String, id: String) {
+        polling?.cancel()
+        polling =
+            viewModelScope.launch {
+                var last = "0"
+                var wait = 500L
+                while (
+                    isActive && current.text("id") == out && current.child("job").text("id") == id
+                ) {
+                    delay(wait + Random.nextLong(200))
+                    try {
+                        val done =
+                            serial.withLock {
+                                val stream =
+                                    withContext(Dispatchers.IO) {
+                                        repo.api.events("api/v2/jobs/$id/events", last).use {
+                                            it.string()
+                                        }
+                                    }
+                                for (line in stream.lines()) if (line.startsWith("data: ")) {
+                                    val event = line.drop(6).parse()
+                                    last = event.text("seq")
+                                    state.update { it.copy(stage = event.text("stage")) }
+                                }
+                                val status = repo.read("jobs/$id")
+                                if (status.text("state") !in setOf("QUEUED", "RUNNING")) {
+                                    if (current.text("id") == out) show(out, false)
+                                    true
+                                } else false
+                            }
+                        if (done) break
+                    } catch (e: java.io.IOException) {
+                        message("连接暂时中断，恢复后继续查询")
+                    } catch (e: HttpException) {
+                        if (e.code() in listOf(401, 404)) break
+                    }
+                    wait = (wait * 1.6).toLong().coerceAtMost(6000)
+                }
+            }
+    }
+
+    fun change(action: String, data: Json = Json()) = run {
+        val o = current
+        val id = o.text("id")
+        val path =
+            if (action in listOf("cancel", "answers"))
+                "jobs/" + o.child("job").text("id") + "/$action"
+            else "outings/$id/$action"
+        require(page.pending == 0) { "请先同步待传记录" }
+        val previous = repo.value("retry").takeIf { it.isNotEmpty() }?.parse()
+        val request =
+            if (
+                previous?.text("path") == path &&
+                    previous.child("body") == data &&
+                    previous.num("rev") == o.num("revision")
+            )
+                previous.text("key")
+            else uid()
+        repo.save(
+            "retry",
+            json("path" to path, "body" to data, "rev" to o.num("revision"), "key" to request)
+                .toString(),
+        )
+        repo.send(path, data, o.num("revision"), request = request)
+        repo.save("retry", "")
+        show(id)
+        history()
+        if (action == "feedback") message("已保存本次评价")
+    }
+
+    fun replan(
+        patch: Json = Json(),
+        target: String? = null,
+        type: String = "REPLAN",
+        closed: Boolean = false,
+        delay: Int = 0,
+        currentPlace: String? = null,
+        unlock: Boolean = false,
+    ) =
+        change(
+            "jobs",
+            json(
+                "delayMinutes" to delay,
+                "currentPlace" to currentPlace,
+                "confirmUnlock" to unlock,
+                "confirmedClosed" to closed,
+                "type" to if (target == null) type else "REPLACE_STOP",
+                "basePlanId" to current.text("activePlanId"),
+                "stopKey" to target,
+                "brief" to patch,
+            ),
+        )
+
+    fun event(action: String, key: String? = null, amount: Long? = null, kind: String? = null) =
+        run {
+            val body =
+                json(
+                    "planId" to current.text("activePlanId"),
+                    "eventId" to uid(),
+                    "actualAt" to OffsetDateTime.now(china).toString(),
+                    "action" to action,
+                    "stopKey" to key,
+                    "itemId" to key,
+                    "amountFen" to amount,
+                    "kind" to kind,
                 )
+            val id = current.text("id")
+            repo.queue(current, if (amount == null) "events" else "expenses", body)
+            repo.flush()
+            show(id)
+            history()
+        }
+
+    fun forgetPending() = run {
+        repo.dao.clearQueue(repo.scope)
+        refresh()
+    }
+
+    fun delete() = run {
+        val id = current.text("id")
+        require(page.pending == 0) { "请先处理待传事件" }
+        repo.send("outings/$id", Json(), current.num("revision"), "DELETE")
+        repo.dao.erase(repo.scope, id)
+        repo.save("last", "")
+        androidx.work.WorkManager.getInstance(getApplication<Application>())
+            .cancelAllWorkByTag(repo.scope + "/" + id)
+        state.update { it.copy(detail = Json(), proposals = emptyList()) }
+        history()
+    }
+
+    fun wish(title: String) = run {
+        wishesDao.insertWishItem(
+            WishItem(
+                title = title,
+                category = "灵感",
+                locationKeyword = null,
+                latitude = null,
+                longitude = null,
+                addedTimestamp = System.currentTimeMillis(),
+                source = "佳期",
+            )
+        )
+    }
+
+    fun removeWish(w: WishItem) = run { wishesDao.deleteWishItem(w) }
+
+    fun account(path: String, data: Json = Json(), method: String = "POST") = run {
+        if (path == "session" || path == "me") {
+            repo.logout(path)
+            state.value = Page()
+            refresh()
+        } else {
+            val r = repo.send(path, data, method = method)
+            if (path == "auth/challenges")
+                state.update {
+                    it.copy(challenge = r.text("challengeId"), message = "验证码已提交投递，请查收")
+                }
+            else {
+                refresh()
+                memories()
+                message("已更新")
             }
         }
     }
 
-    fun share() {
-        val item = current.outing ?: return
-        runTask(false) {
-            val token = api.share(item.id)
-            val url = "${current.origin}#invite/${token.key}"
-            require(inviteKey(url, current.origin!!) != null)
-            update { copy(link = url, outing = item.copy(shared = true)) }
-        }
-    }
-
-    fun revoke() {
-        val item = current.outing ?: return
-        runTask {
-            api.revoke(item.id)
-            update { copy(link = null, outing = item.copy(shared = false), info = "邀请已撤销") }
-        }
-    }
-
-    fun resolve(text: String) {
-        val base = current.origin ?: return settings()
-        val key = inviteKey(text, base) ?: return message("请粘贴当前佳期服务生成的完整邀请链接")
-        runTask {
-            val shared = api.resolve(Invitation(key))
-            update { copy(page = Page.INVITE, invitation = shared) }
-        }
+    fun alerts(enabled: Boolean) = run {
+        repo.save("notify", if (enabled) "yes" else "no")
+        state.update { it.copy(notify = enabled) }
+        if (!enabled) {
+            androidx.work.WorkManager.getInstance(getApplication<Application>())
+                .cancelAllWorkByTag(repo.scope)
+            androidx.core.app.NotificationManagerCompat.from(getApplication<Application>())
+                .cancelAll()
+        } else for (row in repo.dao.all(repo.scope)) repo.cache(row.payload.parse())
     }
 }

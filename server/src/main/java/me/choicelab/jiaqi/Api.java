@@ -4,7 +4,6 @@ import static me.choicelab.jiaqi.Planner.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -93,53 +92,8 @@ class Api {
   }
 
   @PostMapping("/jobs")
-  @ResponseStatus(HttpStatus.ACCEPTED)
-  Job create(@RequestAttribute String owner, @RequestBody Create c) throws Exception {
-    if (c.id == null || c.brief == null) throw new IllegalArgumentException("缺少规划信息。");
-    String key = c.id.toString();
-    var existing = list(owner, key);
-    if (!existing.isEmpty()) return existing.getFirst();
-    c.brief.validate();
-    List<String> keep = new ArrayList<>(),
-        skip = new ArrayList<>(),
-        liked = new ArrayList<>(),
-        disliked = new ArrayList<>();
-    Map<String, String> locked = new HashMap<>();
-    if (c.parent != null) {
-      var previous = get(owner, c.parent);
-      if (previous.plan == null || !previous.brief.equals(c.brief))
-        throw new IllegalArgumentException("条件已变化，请重新规划。");
-      for (var p : previous.plan.stops()) {
-        if (p.id().equals(c.replace)) skip.add(p.id());
-        else {
-          keep.add(p.id());
-          if (!Catalog.find(p.id()).name().equals(p.name())) locked.put(p.id(), p.name());
-        }
-      }
-      if (skip.size() != 1) throw new IllegalArgumentException("请选择要更换的站点。");
-    }
-    if (c.memory)
-      for (var j : history(owner)) {
-        if (j.plan == null || j.reaction == 0) continue;
-        for (var p : j.plan.stops())
-          if (!liked.contains(p.type()) && !disliked.contains(p.type()))
-            (j.reaction > 0 ? liked : disliked).add(p.type());
-      }
-    if (db.queryForObject(
-            "select count(*) from outings where phase in ('queued','working')", Integer.class)
-        >= 60) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
-    var request = new Request(c.brief, keep, skip, liked, disliked, locked);
-    try {
-      db.update(
-          "insert into outings(id,owner_id,created,phase,request) values(?,?,?,'queued',?)",
-          key,
-          owner,
-          System.currentTimeMillis(),
-          json.writeValueAsString(request));
-    } catch (DuplicateKeyException e) {
-      if (list(owner, key).isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT);
-    }
-    return get(owner, c.id);
+  void create() {
+    throw new ResponseStatusException(HttpStatus.GONE, "请升级至佳期 v2");
   }
 
   @DeleteMapping("/jobs/{id}")
@@ -165,18 +119,7 @@ class Api {
 
   @PostMapping("/jobs/{id}/share")
   Map<String, String> share(@RequestAttribute String owner, @PathVariable UUID id) {
-    var j = get(owner, id);
-    if (j.plan == null || j.plan.stops().isEmpty()) throw missing();
-    String token = guard.token();
-    long expires = Math.min(j.created + 30 * Jobs.DAY, System.currentTimeMillis() + 7 * Jobs.DAY);
-    if (db.update(
-            "update outings set share_key=?,expires=? where owner_id=? and id=?",
-            token,
-            expires,
-            owner,
-            id.toString())
-        != 1) throw missing();
-    return Map.of("key", token);
+    throw new ResponseStatusException(HttpStatus.GONE);
   }
 
   @DeleteMapping("/jobs/{id}/share")

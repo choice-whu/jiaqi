@@ -16,17 +16,33 @@ services:
   jiaqi:
     build: ./server
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/jiaqi
-      DB_USER: jiaqi
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      <<: &common
+        DB_URL: jdbc:postgresql://postgres:5432/jiaqi
+        DB_USER: jiaqi
+        DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+        COOKIE_SECURE: ${COOKIE_SECURE:-true}
+        MERCHANT_PAGES: ${MERCHANT_PAGES:-}
+        OFFICIAL_DAILY_LIMIT: ${OFFICIAL_DAILY_LIMIT:-100}
+        BGE_DIR: /opt/bge
+        WEATHER_ENABLED: ${WEATHER_ENABLED:-false}
+        MODEL_NAME: ${MODEL_NAME:-}
+        MODEL_URL: ${MODEL_URL:-}
+        MODEL_KEY: ${MODEL_KEY:-}
+        BRAVE_LOCAL_DAILY_LIMIT: ${BRAVE_LOCAL_DAILY_LIMIT:-40}
+        BRAVE_KEY: ${BRAVE_KEY:-}
+        AMAP_KEY: ${AMAP_KEY:-}
+        WEATHER_DAILY_LIMIT: ${WEATHER_DAILY_LIMIT:-200}
+        MODEL_DAILY_LIMIT: ${MODEL_DAILY_LIMIT:-40}
+        AMAP_DAILY_LIMIT: ${AMAP_DAILY_LIMIT:-240}
+        BRAVE_DAILY_LIMIT: ${BRAVE_DAILY_LIMIT:-40}
+      JIAQI_ROLE: api
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       SERVER_ADDRESS: 0.0.0.0
-      WEATHER_ENABLED: ${WEATHER_ENABLED:-false}
-      MODEL_NAME: ${MODEL_NAME:-}
-      MODEL_URL: ${MODEL_URL:-}
-      MODEL_KEY: ${MODEL_KEY:-}
-      BRAVE_KEY: ${BRAVE_KEY:-}
-      AMAP_KEY: ${AMAP_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -36,6 +52,19 @@ services:
     stop_grace_period: 40s
     read_only: true
     tmpfs:
-      - /tmp:size=128m
+      - /tmp:size=256m,exec
+  worker:
+    build: ./server
+    environment:
+      <<: *common
+      JIAQI_ROLE: worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    restart: unless-stopped
+    stop_grace_period: 55s
+    tmpfs:
+      - /tmp:size=256m,exec
 volumes:
   jiaqi-pg:

@@ -21,26 +21,35 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.*
 
 interface AgentApi {
-    @GET("api/config") suspend fun config(): Capabilities
+    @GET suspend fun read(@Url url: String): com.google.gson.JsonElement
 
-    @GET("api/jobs") suspend fun history(): List<Outing>
+    @POST
+    suspend fun post(
+        @Url url: String,
+        @HeaderMap headers: Map<String, String>,
+        @Body data: Json,
+    ): Json
 
-    @GET("api/jobs/{id}") suspend fun get(@Path("id") id: String): Outing
+    @PUT
+    suspend fun put(
+        @Url url: String,
+        @HeaderMap headers: Map<String, String>,
+        @Body data: Json,
+    ): Json
 
-    @POST("api/jobs") suspend fun create(@Body request: CreatePlan): Outing
+    @HTTP(method = "DELETE", hasBody = true)
+    suspend fun delete(
+        @Url url: String,
+        @HeaderMap headers: Map<String, String>,
+        @Body data: Json,
+    ): Json
 
-    @DELETE("api/jobs/{id}") suspend fun delete(@Path("id") id: String)
-
-    @DELETE("api/jobs") suspend fun clear()
-
-    @POST("api/jobs/{id}/feedback/{vote}")
-    suspend fun vote(@Path("id") id: String, @Path("vote") vote: Int)
-
-    @POST("api/jobs/{id}/share") suspend fun share(@Path("id") id: String): Invitation
-
-    @DELETE("api/jobs/{id}/share") suspend fun revoke(@Path("id") id: String)
-
-    @POST("api/shared") suspend fun resolve(@Body invitation: Invitation): SharedPlan
+    @Streaming
+    @GET
+    suspend fun events(
+        @Url url: String,
+        @Header("Last-Event-ID") last: String,
+    ): okhttp3.ResponseBody
 }
 
 val localHosts = setOf("10.0.2.2", "localhost", "127.0.0.1")
@@ -58,14 +67,7 @@ fun serviceUrl(input: String, debug: Boolean): HttpUrl? {
     return url.takeIf { it.isHttps || (debug && it.host in localHosts) }
 }
 
-private val invitePattern = Regex("[A-Za-z0-9_-]{43}")
-
-fun inviteKey(text: String, origin: HttpUrl): String? {
-    val url = text.trim().toHttpUrlOrNull() ?: return null
-    if (url.newBuilder().fragment(null).build() != origin) return null
-    val part = url.fragment?.takeIf { it.startsWith("invite/") } ?: return null
-    return part.substringAfter('/').takeIf(invitePattern::matches)
-}
+private val tokenPattern = Regex("[A-Za-z0-9_-]{43}")
 
 // Cookie values never cross service origins, including two ports on the same host.
 internal class PrivateSession(context: Context, private val origin: HttpUrl) : CookieJar {
@@ -117,6 +119,13 @@ internal class PrivateSession(context: Context, private val origin: HttpUrl) : C
         url.host == origin.host && url.port == origin.port && url.scheme == origin.scheme
 
     @Synchronized
+    fun clear() {
+        cookie = null
+        restored = true
+        store.edit(commit = true) { remove(slot) }
+    }
+
+    @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (!same(url)) return
         val item =
@@ -124,7 +133,7 @@ internal class PrivateSession(context: Context, private val origin: HttpUrl) : C
                 it.hostOnly &&
                     it.matches(url) &&
                     it.name in setOf("jiaqi", "__Host-jiaqi") &&
-                    invitePattern.matches(it.value)
+                    tokenPattern.matches(it.value)
             } ?: return
         val previous = cookie
         cookie = item
@@ -161,7 +170,8 @@ internal fun agentService(base: HttpUrl, sessions: CookieJar): AgentApi {
             .callTimeout(95, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
+            // Every business mutation carries a stable request key, including queue replay.
+            .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
                 chain.proceed(chain.request().newBuilder().header("X-Jiaqi", "1").build())
             }

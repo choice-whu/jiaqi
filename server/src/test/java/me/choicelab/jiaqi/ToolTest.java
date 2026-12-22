@@ -55,11 +55,13 @@ class ToolTest {
                       Map.of("choices", List.of(Map.of("message", Map.of("content", text)))));
                 }
                 case "/search" ->
-                    "{\"web\":{\"results\":[{\"url\":\"javascript:alert(0)\",\"title\":\"bad\"},{\"url\":\"https://example.org/\",\"title\":\"OK\"}]}}";
+                    "{\"web\":{\"results\":[{\"url\":\"javascript:alert(0)\",\"title\":\"bad\"},{\"url\":\"https://example.org/\",\"title\":\"OK\",\"description\":\""
+                        + query
+                        + "\"}]}}";
                 case "/place/text" ->
-                    "{\"status\":\"1\",\"pois\":[{\"name\":\"江汉关大楼外景\",\"location\":\"114.2927,30.5778\"},{\"name\":\"江汉路步行街\",\"location\":\"114.2894,30.5804\"}]}";
+                    "{\"status\":\"1\",\"pois\":[{\"name\":\"江汉关大楼外景\",\"location\":\"114.2927,30.5778\"},{\"name\":\"江汉路步行街\",\"location\":\"114.2894,30.5804\"},{\"name\":\"江汉关博物馆\",\"location\":\"114.2927,30.5778\"}]}";
                 case "/place/around" ->
-                    "{\"status\":\"1\",\"pois\":[{\"name\":\"测试咖啡店\",\"location\":\"114.2898,30.5792\"}]}";
+                    "{\"status\":\"1\",\"pois\":[{\"id\":\"POI_TEST_1\",\"adcode\":\"420102\",\"address\":\"隔离测试路1号\",\"name\":\"测试咖啡店\",\"location\":\"114.2898,30.5792\"}]}";
                 case "/direction/walking" ->
                     "{\"status\":\"1\",\"route\":{\"paths\":[{\"duration\":\""
                         + (legs.incrementAndGet() == 1 ? 3600 : 300)
@@ -88,6 +90,53 @@ class ToolTest {
             .withProperty("WEATHER_URL", base + "/weather");
     environment = env;
     planner = new Planner(new Tools(json, env, org.mockito.Mockito.mock(DailyQuota.class)), json);
+  }
+
+  @Test
+  void v2BoundedMapDiscoveryAndSearchCannotAttest() throws Exception {
+    var tools = new Tools(json, environment, org.mockito.Mockito.mock(DailyQuota.class));
+    var gateway = new Gateway(tools, null);
+    var research = new Research(gateway);
+    var ctx =
+        Store.obj(
+            "brief",
+            Store.obj(
+                "area",
+                "江汉路",
+                "departAt",
+                "2027-01-09T10:00+08:00",
+                "latestArrival",
+                "2027-01-09T20:00+08:00"),
+            "permissions",
+            Store.obj("map", true, "web", true));
+    assertThat(research.searchPlaces(ctx, "咖啡")).isEqualTo("ADDED_1");
+    assertThat(research.searchPlaces(ctx, "咖啡")).isEqualTo("ADDED_0");
+    var key = ctx.path("dictionary").fieldNames().next();
+    assertThat(key).startsWith("m");
+    assertThat(TripAgent.place(ctx, key).name()).isEqualTo("测试咖啡店");
+    research.execute(ctx, new Research.Action("webSearch", key), "POLICY");
+    assertThat(ctx.at("/links/0/url").asText()).isEqualTo("https://example.org/");
+    assertThat(ctx.path("facts").isMissingNode()).isTrue();
+    var in = TripAgent.input(ctx, List.of(key));
+    assertThat(Solver.solve(in).validation()).isEqualTo("UNKNOWN");
+  }
+
+  @Test
+  void deniedToolsNeverInvokeProvider() {
+    var tools = new Tools(json, environment, org.mockito.Mockito.mock(DailyQuota.class));
+    var gateway = new Gateway(tools, null);
+    var ctx = Store.obj("permissions", Store.obj());
+    for (String provider : List.of("MODEL", "AMAP", "BRAVE", "WEATHER", "OFFICIAL"))
+      gateway.call(
+          ctx,
+          provider,
+          "public",
+          () -> {
+            throw new AssertionError("denied call");
+          });
+    assertThat(ctx.path("tools").size()).isEqualTo(5);
+    for (var entry : ctx.path("tools"))
+      assertThat(entry.path("status").asText()).isEqualTo("DENIED");
   }
 
   @AfterEach
@@ -149,7 +198,7 @@ class ToolTest {
   @Test
   void replanAfterLongWalkAndSanitizeSearch() throws Exception {
     var p = run();
-    assertThat(p.rounds()).isBetween(2, 3);
+    assertThat(p.rounds()).as("routes %s calls %s", p.stops(), legs.get()).isBetween(2, 3);
     assertThat(p.stops()).extracting(Stop::name).contains("测试咖啡店");
     assertThat(p.stops()).anyMatch(Stop::measured);
     assertThat(p.checks()).anyMatch(s -> s.contains("完成比选"));
@@ -173,7 +222,7 @@ class ToolTest {
   }
 
   @Test
-  void throttledForecastUsesCachedLocalTimeWindow() throws Exception {
+  void throttledForecastNeverUsesBackup() throws Exception {
     server.createContext(
         "/backup",
         exchange -> {
@@ -200,9 +249,8 @@ class ToolTest {
     environment.setProperty("WEATHER_URL", base + "/limit");
     environment.setProperty("BACKUP_WEATHER_URL", base + "/backup");
     var tools = new Tools(json, environment, org.mockito.Mockito.mock(DailyQuota.class));
-    assertThat(tools.forecast(PlannerTest.sample()).indoor()).isTrue();
-    assertThat(tools.forecast(PlannerTest.sample()).report()).contains("MET Norway");
-    assertThat(backupCalls.get()).isOne();
+    assertThatThrownBy(() -> tools.forecast(PlannerTest.sample())).isInstanceOf(IOException.class);
+    assertThat(backupCalls.get()).isZero();
     assertThatThrownBy(() -> Tools.windowForecast(json.createArrayNode(), PlannerTest.sample()))
         .isInstanceOf(IOException.class);
   }

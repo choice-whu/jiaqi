@@ -1,0 +1,1844 @@
+openapi: 3.0.3
+info:
+  title: 佳期个人行程
+  version: 2.0.0
+  description: 金额为全员整次人民币分，时间使用带偏移的 ISO 8601。生产 Cookie 使用 __Host-jiaqi。
+servers:
+- url: /api/v2
+security:
+- Session: []
+paths:
+  /config:
+    get:
+      summary: 初始化游客或恢复会话
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      security: []
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mapProvider:
+                    type: string
+                    enum: [AMAP, OSM, 'OFF']
+                  searchProvider:
+                    type: string
+                    enum: [EXA, BRAVE, BING, OFFICIAL, 'OFF']
+                  semanticMemory:
+                    type: boolean
+                  providers:
+                    type: object
+                    additionalProperties:
+                      type: boolean
+        default:
+          $ref: '#/components/responses/Problem'
+  /me:
+    get:
+      summary: 当前账号
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 删除 me
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /me/consents:
+    get:
+      summary: 读取授权
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      summary: 调整授权
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Permissions'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /me/export:
+    get:
+      summary: 导出本人数据
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings:
+    get:
+      summary: 行程分页
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: cursor
+        in: query
+        schema:
+          type: string
+        required: false
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: 创建行程
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Create'
+      responses:
+        '202':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+        '201':
+          description: 仅保存草稿
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+  /discovery:
+    get:
+      summary: 武汉灵感
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /me/memory-preview:
+    post:
+      summary: 预览已授权的记忆召回和本次有效条件，不生成行程
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [brief, allowMemory]
+              properties:
+                brief:
+                  $ref: '#/components/schemas/Brief'
+                allowMemory: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: 有效条件、应用的默认值、活动偏好及避开项
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /me/preferences:
+    get:
+      summary: 读取 me/preferences
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /wishes:
+    get:
+      summary: 读取 wishes
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      summary: wishes
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /inbox:
+    get:
+      summary: 读取 inbox
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}:
+    get:
+      summary: 行程详情
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Outing'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      summary: 删除 outings/{id}
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/plans/{planId}:
+    get:
+      summary: 版本详情
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: planId
+        in: path
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /jobs/{id}:
+    get:
+      summary: 任务快照
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Problem'
+  /jobs/{id}/events:
+    get:
+      summary: 按序回放 SSE 事件
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Last-Event-ID
+        in: header
+        schema:
+          type: integer
+          format: int64
+        required: false
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Problem'
+  /session:
+    delete:
+      summary: 删除 session
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /wishes/{id}:
+    delete:
+      summary: 删除 wishes/{id}
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /me/preferences/{key}:
+    delete:
+      summary: 删除 me/preferences/{key}
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: key
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      summary: 编辑偏好
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: key
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/jobs:
+    post:
+      summary: 申请新方案
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Change'
+      responses:
+        '202':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+        '201':
+          description: 仅保存草稿
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+  /jobs/{id}/answers:
+    post:
+      summary: 回答并续跑
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                questionId:
+                  type: string
+                answer: {}
+      responses:
+        '202':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /auth/challenges:
+    post:
+      summary: auth/challenges
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /auth/verify:
+    post:
+      summary: auth/verify
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                challengeId:
+                  type: string
+                code:
+                  type: string
+                bindGuest:
+                  type: boolean
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /legacy/import:
+    post:
+      summary: legacy/import
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /jobs/{id}/cancel:
+    post:
+      summary: jobs/{id}/cancel
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Any'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /inbox/{id}:
+    post:
+      summary: inbox/{id}
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Any'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Any'
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/events:
+    post:
+      summary: events
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Outing'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/expenses:
+    post:
+      summary: expenses
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Expense'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Outing'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/adopt:
+    post:
+      summary: adopt
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                planId:
+                  type: string
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Outing'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/feedback:
+    post:
+      summary: feedback
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rating:
+                  type: integer
+                  format: int64
+                stopKey:
+                  type: string
+                note:
+                  type: string
+                remember:
+                  type: boolean
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Outing'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+  /outings/{id}/verify:
+    post:
+      summary: verify
+      parameters:
+      - name: X-Jiaqi
+        in: header
+        schema:
+          type: string
+          enum:
+          - '1'
+        required: true
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: Idempotency-Key
+        in: header
+        schema:
+          type: string
+        required: true
+      - name: If-Match
+        in: header
+        schema:
+          type: string
+        required: true
+        example: '"7"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Verify'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: 行程强版本
+        default:
+          $ref: '#/components/responses/Problem'
+components:
+  schemas:
+    Brief:
+      type: object
+      properties:
+        city:
+          type: string
+          enum:
+          - 武汉
+        zone:
+          type: string
+          enum:
+          - Asia/Shanghai
+        area:
+          type: string
+          enum:
+          - 江汉路
+          - 楚河汉街
+          - 东湖听涛
+          - 光谷广场
+        partySize:
+          type: integer
+          format: int64
+        scope:
+          type: string
+          enum:
+          - ACTIVITY_ONLY
+          - ROUND_TRIP
+        origin:
+          type: object
+          properties:
+            placeRef:
+              type: string
+        returnTo:
+          type: object
+          properties:
+            placeRef:
+              type: string
+        departAt:
+          type: string
+          format: date-time
+        latestArrival:
+          type: string
+          format: date-time
+        meetNotBefore:
+          type: string
+          format: date-time
+        meetBufferMin:
+          type: integer
+          format: int64
+        budget:
+          type: object
+          properties:
+            amountFen:
+              type: integer
+              format: int64
+            unlimited:
+              type: boolean
+            currency:
+              type: string
+              enum:
+              - CNY
+            includeTransport:
+              type: boolean
+        count:
+          type: integer
+          format: int64
+        indoor:
+          type: boolean
+        note:
+          type: string
+        modes:
+          type: array
+          items:
+            type: string
+            enum:
+            - WALK
+            - TRANSIT
+        maxWalkMinutesPerLeg:
+          type: integer
+          format: int64
+        preferences:
+          type: array
+          items:
+            type: string
+        must:
+          type: array
+          items:
+            type: string
+        exclude:
+          type: array
+          items:
+            type: string
+        locks:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                enum:
+                - PLACE
+                - TIME
+                - USER_RESERVED
+              placeRef:
+                type: string
+              start:
+                type: string
+                format: date-time
+              durationMin:
+                type: integer
+                format: int64
+    Permissions:
+      type: object
+      properties:
+        map:
+          type: boolean
+        weather:
+          type: boolean
+        model:
+          type: boolean
+        web:
+          type: boolean
+        backgroundReview:
+          type: boolean
+        memory:
+          type: boolean
+    Create:
+      type: object
+      properties:
+        brief:
+          $ref: '#/components/schemas/Brief'
+        permissions:
+          $ref: '#/components/schemas/Permissions'
+        submit:
+          type: boolean
+    Change:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - PLAN
+          - REPLAN
+          - REVIEW
+          - REPLACE_STOP
+        basePlanId:
+          type: string
+        brief:
+          $ref: '#/components/schemas/Brief'
+        permissions:
+          $ref: '#/components/schemas/Permissions'
+        stopKey:
+          type: string
+        currentPlace:
+          type: string
+          maxLength: 80
+          description: 仅本次进行中重排使用，须开启地图授权
+        delayMinutes:
+          minimum: 0
+          maximum: 720
+          type: integer
+          format: int64
+        confirmUnlock:
+          type: boolean
+        confirmedClosed:
+          type: boolean
+        submit:
+          type: boolean
+    AgentAction:
+      type: object
+      properties:
+        round:
+          type: integer
+        actor:
+          type: string
+          enum: [MODEL, POLICY, VALIDATOR]
+        tool:
+          type: string
+        subject:
+          type: string
+        observation:
+          type: string
+    OfficialFact:
+      type: object
+      properties:
+        id:
+          type: string
+        subjectId:
+          type: string
+        field:
+          type: string
+        value:
+          oneOf:
+          - type: boolean
+          - type: integer
+        unit:
+          type: string
+        sourceRef:
+          type: string
+          format: uri
+        confidence:
+          type: string
+          enum: [REGULAR, DATED, NOTICE]
+        conflict:
+          type: boolean
+        selected:
+          type: boolean
+        observedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        appliesFrom:
+          type: string
+          format: date
+          nullable: true
+        appliesTo:
+          type: string
+          format: date
+          nullable: true
+    Plan:
+      type: object
+      properties:
+        planId:
+          type: string
+        parentId:
+          type: string
+        version:
+          type: integer
+          format: int64
+        validation:
+          type: string
+          enum:
+          - PASS
+          - FAIL
+          - UNKNOWN
+        scope:
+          type: string
+        state:
+          type: string
+        departAt:
+          type: string
+          format: date-time
+        finishAt:
+          nullable: true
+          type: string
+          format: date-time
+        homeAt:
+          type: string
+          format: date-time
+          nullable: true
+        latestLeave:
+          nullable: true
+          type: string
+          format: date-time
+        costFen:
+          type: object
+          properties:
+            lower:
+              type: integer
+              format: int64
+            upper:
+              type: integer
+              format: int64
+              nullable: true
+            kind:
+              type: string
+        memoryMatches:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              retrieval:
+                type: string
+                enum: [LEXICAL, BGE]
+              source:
+                type: string
+                enum: [OWNER, FEEDBACK]
+              agreedAt:
+                type: string
+                format: date-time
+              weight:
+                type: integer
+        stops:
+          type: array
+          items:
+            type: object
+            properties:
+              coordinateSystem:
+                type: string
+                enum: [WGS84, GCJ-02]
+              mapDataAt:
+                type: string
+                nullable: true
+                format: date-time
+              name:
+                type: string
+              address:
+                type: string
+              start:
+                type: string
+                format: date-time
+              end:
+                type: string
+                format: date-time
+              latestLeave:
+                nullable: true
+                type: string
+                format: date-time
+              stopKey:
+                type: string
+              skipped:
+                type: boolean
+              completed:
+                type: boolean
+              evidence:
+                type: array
+                nullable: true
+                items:
+                  $ref: '#/components/schemas/OfficialFact'
+              lock:
+                type: string
+              costFen:
+                type: integer
+                format: int64
+              source:
+                type: string
+        legs:
+          type: array
+          items:
+            type: object
+            properties:
+              mode:
+                type: string
+              seconds:
+                nullable: true
+                type: integer
+                format: int64
+              walk:
+                nullable: true
+                type: integer
+                format: int64
+              fareFen:
+                nullable: true
+                type: integer
+                format: int64
+              past:
+                type: boolean
+              distanceMeters:
+                type: integer
+                nullable: true
+              walkEstimated:
+                type: boolean
+              lastDeparture:
+                type: string
+                nullable: true
+                format: date-time
+              verified:
+                type: boolean
+        unknowns:
+          type: array
+          items:
+            type: string
+        diff:
+          type: array
+          items:
+            type: string
+        trace:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentAction'
+        impacts:
+          type: array
+          nullable: true
+          items:
+            type: string
+        tools:
+          type: array
+          items:
+            type: object
+            properties:
+              provider:
+                type: string
+              resultCount:
+                type: integer
+                minimum: 0
+              status:
+                type: string
+              errorCode:
+                type: string
+              observedAt:
+                type: string
+                format: date-time
+    Verify:
+      type: object
+      properties:
+        planId:
+          type: string
+        confirmed:
+          type: boolean
+        costs:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        locations:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: string
+              address:
+                type: string
+        legs:
+          type: array
+          items:
+            type: object
+            properties:
+              mode:
+                type: string
+              minutes:
+                type: integer
+                format: int64
+              walk:
+                type: integer
+                format: int64
+              fareFen:
+                type: integer
+                format: int64
+    Event:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - START
+          - ARRIVED
+          - LEFT
+          - SKIPPED
+          - COMPLETED
+          - PARTIAL
+          - CANCELLED
+        planId:
+          type: string
+        actualAt:
+          type: string
+          format: date-time
+        eventId:
+          type: string
+        stopKey:
+          type: string
+    Expense:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [SET, PREPAID, CORRECTION, REFUND]
+          description: SET、PREPAID、CORRECTION 提交该项实付总额，REFUND 提交本次退款额。查询返回每条事件后的净实付总额。
+        itemId:
+          type: string
+        amountFen:
+          type: integer
+          format: int64
+        planId:
+          type: string
+        actualAt:
+          type: string
+          format: date-time
+        eventId:
+          type: string
+        stopKey:
+          type: string
+    Receipt:
+      type: object
+      properties:
+        outingId:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        jobId:
+          type: string
+        state:
+          type: string
+    Outing:
+      type: object
+      properties:
+        outingId:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        executionSeq:
+          type: integer
+          format: int64
+        state:
+          type: string
+        activePlanId:
+          type: string
+        active:
+          $ref: '#/components/schemas/Plan'
+        brief:
+          $ref: '#/components/schemas/Brief'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        expenses:
+          type: array
+          items:
+            $ref: '#/components/schemas/Expense'
+        actions:
+          type: array
+          items:
+            type: string
+        needsAttention:
+          type: boolean
+    Job:
+      type: object
+      properties:
+        jobId:
+          type: string
+        outingId:
+          type: string
+        baseRevision:
+          type: integer
+          format: int64
+        state:
+          type: string
+        outcome:
+          type: string
+        trace:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/AgentAction'
+        usage:
+          type: object
+          additionalProperties:
+            type: integer
+        rounds:
+          type: integer
+          maximum: 3
+        modelTokens:
+          type: integer
+        evidence:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/OfficialFact'
+        warnings:
+          type: array
+          nullable: true
+          items:
+            type: string
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              planId:
+                type: string
+              validation:
+                type: string
+        question:
+          type: object
+          properties:
+            id:
+              type: string
+            field:
+              type: string
+            message:
+              type: string
+            options:
+              type: array
+              items:
+                type: string
+        issues:
+          type: array
+          items:
+            type: string
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+        currentRevision:
+          type: integer
+          format: int64
+        retryable:
+          type: boolean
+        requestId:
+          type: string
+    Any:
+      type: object
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: jiaqi
+  responses:
+    Problem:
+      description: 400 请求格式，401 会话，403 来源，404 归属，409 重复，412 版本，413 大小，422 业务，428 缺版本，429
+        限流，503 暂不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: REVISION_MISMATCH
+            message: 行程已更新，请核对最新安排后再操作
+            retryable: false
+            requestId: r1
+            fields: []
+            currentRevision: 8

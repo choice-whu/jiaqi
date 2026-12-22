@@ -1,380 +1,226 @@
 package com.example.dateapp.planner
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
-import com.example.dateapp.data.local.WishItem
-import java.time.LocalDate
-import java.time.ZoneId
+import java.time.*
 
-@Composable
-internal fun ChoiceLine(title: String, value: String, icon: ImageVector, click: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = click)
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, tint = rose, modifier = Modifier.size(20.dp))
-        Text(title, color = muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+fun makeRequest(d: Json, submit: Boolean, today: LocalDate = LocalDate.now(china)): Json {
+    val day = d.text("day", today.plusDays(1).toString())
+    val start = iso(day, d.text("start", "15:00"))
+    val end = iso(day, d.text("end", "20:00"))
+    val round = d.flag("round")
+    val budget = json("currency" to "CNY", "includeTransport" to !d.flag("excludeFares"))
+    if (d.flag("unlimited")) budget.addProperty("unlimited", true)
+    else if (d.text("budget").isNotBlank()) budget.addProperty("amountFen", fen(d.text("budget")))
+    val brief =
+        json(
+            "city" to "武汉",
+            "zone" to "Asia/Shanghai",
+            "area" to d.text("area", "江汉路"),
+            "partySize" to if (d.flag("solo")) 1 else 2,
+            "scope" to if (round) "ROUND_TRIP" else "ACTIVITY_ONLY",
+            "departAt" to start,
+            "latestArrival" to end,
+            "budget" to budget,
+            "count" to d.text("count", "2").toInt(),
+            "indoor" to d.flag("indoor"),
+            "maxWalkMinutesPerLeg" to d.text("walk", "30").toInt(),
+            "modes" to if (d.flag("transit")) listOf("WALK", "TRANSIT") else listOf("WALK"),
+            "note" to d.text("note"),
+            "preferences" to listOfNotNull(d.text("activity").ifBlank { null }),
+            "must" to listOfNotNull(d.text("must").ifBlank { null }),
+            "exclude" to listOfNotNull(d.text("exclude").ifBlank { null }),
+        )
+    if (d.flag("memory")) {
+        if (!d.has("walk")) brief.remove("maxWalkMinutesPerLeg")
+        if (!d.has("count")) brief.remove("count")
+        if (!d.has("indoor")) brief.remove("indoor")
+        if (!d.has("transit")) brief.remove("modes")
     }
-}
-
-@Composable
-internal fun SelectLine(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    values: List<String>,
-    empty: String = "都可以",
-    set: (String) -> Unit,
-) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    ChoiceLine(title, value.ifBlank { empty }, icon) { open = true }
-    if (open)
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            containerColor = paper,
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    values.forEach { item ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable(role = Role.RadioButton) {
-                                    set(item)
-                                    open = false
-                                }
-                                .heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                item.ifBlank { empty },
-                                Modifier.weight(1f),
-                                color = ink,
-                                fontSize = 16.sp,
-                            )
-                            if (item == value) Icon(Icons.Rounded.Check, null, tint = rose)
-                        }
-                    }
-                }
+    if (round) for (k in listOf("origin", "returnTo")) brief.add(k, json("placeRef" to d.text(k)))
+    if (d.text("meet").isNotBlank()) {
+        brief.addProperty("meetNotBefore", iso(day, d.text("meet")))
+        brief.addProperty("meetBufferMin", d.text("buffer", "10").toInt())
+    }
+    if (d.flag("reserved") && d.text("must").isNotEmpty())
+        brief.add(
+            "locks",
+            gson.toJsonTree(
+                listOf(
+                    json(
+                        "kind" to "USER_RESERVED",
+                        "placeRef" to d.text("must"),
+                        "start" to iso(day, d.text("reserveAt", "17:40")),
+                        "durationMin" to d.text("duration", "60").toInt(),
+                    )
+                )
+            ),
+        )
+    return json(
+        "submit" to submit,
+        "brief" to brief,
+        "permissions" to
+            listOf("map", "weather", "web", "model", "memory", "backgroundReview").associateWith {
+                d.flag(it)
             },
-            confirmButton = { SmallAction("取消") { open = false } },
-        )
+    )
 }
 
 @Composable
-internal fun Option(
-    title: String,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) }
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, Modifier.weight(1f), fontSize = 14.sp, color = if (enabled) ink else muted)
-        Switch(
-            checked,
-            null,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = rose, checkedThumbColor = paper),
-        )
+fun PlanForm(vm: PlannerViewModel, p: Page) {
+    val d = p.draft
+    val today = LocalDate.now(china)
+    fun set(k: String, v: Any) {
+        vm.draft(d.deepCopy().apply { add(k, gson.toJsonTree(v)) })
     }
-}
-
-@Composable
-private fun DateAndTime(b: Brief, set: (Brief) -> Unit) {
-    val context = LocalContext.current
-    val day = LocalDate.parse(b.date)
-    fun selectTime(start: Boolean) {
-        val time = if (start) b.start else b.end
-        TimePickerDialog(
-                context,
-                { _, hour, min ->
-                    val value = hour * 60 + min
-                    if (start)
-                        set(
-                            b.copy(
-                                start = value,
-                                end = minOf(1320, value + (b.end - b.start).coerceIn(60, 360)),
-                            )
-                        )
-                    else set(b.copy(end = value))
-                },
-                time / 60,
-                time % 60,
-                true,
-            )
-            .show()
+    var more by rememberSaveable { mutableStateOf(false) }
+    val day = d.text("day", today.plusDays(1).toString())
+    val note = d.text("note")
+    fun send(submit: Boolean) {
+        try {
+            vm.create(makeRequest(d, submit))
+        } catch (_: Exception) {
+            vm.message("请检查日期、24 小时时间及金额，金额最多两位小数")
+        }
     }
-    ChoiceLine("哪一天", dayLabel(b.date), Icons.Rounded.CalendarMonth) {
-        val now = LocalDate.now(china)
-        val zone = ZoneId.systemDefault()
-        DatePickerDialog(
-                context,
-                { _, year, month, d ->
-                    set(b.copy(date = LocalDate.of(year, month + 1, d).toString()))
-                },
-                day.year,
-                day.monthValue - 1,
-                day.dayOfMonth,
-            )
-            .apply {
-                datePicker.minDate = now.atStartOfDay(zone).toInstant().toEpochMilli()
-                datePicker.maxDate = now.plusDays(14).atStartOfDay(zone).toInstant().toEpochMilli()
+    Panel {
+        Title("想怎么度过这一天？")
+        Field("例如 周六去江汉路喝咖啡、拍照", note) { if (it.length <= 300) set("note", it) }
+        val hint = dayHint(note)
+        val area = districts.find { it in note }
+        if (hint != null || area != null)
+            SmallAction("应用识别结果  " + listOfNotNull(hint, area).joinToString(" · ")) {
+                vm.draft(
+                    d.deepCopy().apply {
+                        hint?.let { addProperty("day", it) }
+                        area?.let { addProperty("area", it) }
+                    }
+                )
             }
-            .show()
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (start in listOf(true, false)) {
-            Row(
-                Modifier.weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.background)
-                    .clickable { selectTime(start) }
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Choices(districts, d.text("area", "江汉路")) { set("area", it) }
+        val ctx = LocalContext.current
+        OutlinedButton(
+            onClick = {
+                val date = LocalDate.parse(day)
+                android.app
+                    .DatePickerDialog(
+                        ctx,
+                        { _, y, m, t -> set("day", LocalDate.of(y, m + 1, t).toString()) },
+                        date.year,
+                        date.monthValue - 1,
+                        date.dayOfMonth,
+                    )
+                    .apply {
+                        datePicker.minDate = today.atStartOfDay(china).toInstant().toEpochMilli()
+                        datePicker.maxDate =
+                            today
+                                .plusDays(14)
+                                .atTime(23, 59)
+                                .atZone(china)
+                                .toInstant()
+                                .toEpochMilli()
+                    }
+                    .show()
+            }
+        ) {
+            Text(day + "  ·  选择日期")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field("出发", d.text("start", "15:00"), Modifier.weight(1f)) { set("start", it) }
+            Field(
+                if (d.flag("round")) "最晚到家" else "最晚结束",
+                d.text("end", "20:00"),
+                Modifier.weight(1f),
             ) {
-                Caption(if (start) "开始" else "结束")
-                Text(
-                    clock(if (start) b.start else b.end),
-                    color = ink,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                )
+                set("end", it)
             }
         }
-    }
-}
-
-@Composable
-private fun Budget(b: Brief, set: (Brief) -> Unit) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    ChoiceLine("双人预算", "¥${b.budget}", Icons.Rounded.AccountBalanceWallet) { editing = true }
-    if (editing) {
-        var amount by rememberSaveable { mutableStateOf(b.budget.toString()) }
-        val number = amount.toIntOrNull()
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text("两个人一共花多少？") },
-            containerColor = paper,
-            text = {
-                Column {
-                    OutlinedTextField(
-                        amount,
-                        { value ->
-                            if (value.length <= 4 && value.all(Char::isDigit)) amount = value
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text("总预算 0–5000 元") },
-                        prefix = { Text("¥ ") },
-                    )
-                    Row {
-                        listOf(0, 80, 160, 300).forEach { n ->
-                            SmallAction("$n", n == number) { amount = n.toString() }
-                        }
-                    }
-                    Caption("不含往返交通，实际票价和店内消费请提前确认。")
+        Choices(listOf("两人", "一人"), if (d.flag("solo")) "一人" else "两人") { set("solo", it == "一人") }
+        if (!d.flag("unlimited")) Field("总预算（元）· 留空后续补充", d.text("budget")) { set("budget", it) }
+        Toggle("不限预算", d.flag("unlimited")) { set("unlimited", it) }
+        Toggle("计算往返", d.flag("round")) { set("round", it) }
+        if (d.flag("round")) {
+            Field("本人出发地 · 武汉具体地点", d.text("origin")) { set("origin", it) }
+            Field("返程终点", d.text("returnTo")) { set("returnTo", it) }
+        } else Caption("只安排集合后的活动，不含往返时间和费用。")
+        Caption("优先安排的活动（可选）")
+        Choices(listOf("咖啡", "书店", "美食", "散步", "拍照", "看展"), d.text("activity")) {
+            set("activity", if (d.text("activity") == it) "" else it)
+        }
+        if (d.text("must") != "")
+            SmallAction("必去 · " + d.text("mustName") + "   移除") { set("must", "") }
+        if (d.text("exclude") != "")
+            SmallAction("排除 · " + d.text("excludeName") + "   移除") { set("exclude", "") }
+        SmallAction(if (more) "收起条件" else "更多条件 · 站数、交通、预约与联网") { more = !more }
+        if (more) {
+            Choices((1..6).map { "$it 站" }, d.text("count", "2") + " 站") {
+                set("count", it.take(1))
+            }
+            Toggle("只选室内", d.flag("indoor")) { set("indoor", it) }
+            Toggle("允许公交（需核实班次）", d.flag("transit")) { set("transit", it) }
+            Toggle("预算不含交通", d.flag("excludeFares")) { set("excludeFares", it) }
+            Field("单段步行上限（分钟）", d.text("walk", "30")) { set("walk", it) }
+            Field("最早集合时刻 · 可空", d.text("meet")) { set("meet", it) }
+            if (d.text("meet") != "")
+                Field("集合缓冲（分钟）", d.text("buffer", "10")) { set("buffer", it) }
+            if (d.text("must") != "") {
+                Toggle("必去地点已预约", d.flag("reserved")) { set("reserved", it) }
+                if (d.flag("reserved")) {
+                    Field("预约时刻", d.text("reserveAt", "17:40")) { set("reserveAt", it) }
+                    Field("停留分钟", d.text("duration", "60")) { set("duration", it) }
                 }
-            },
-            confirmButton = {
-                SmallAction("确定", true, number != null && number in 0..5000) {
-                    number?.let { set(b.copy(budget = it)) }
-                    editing = false
-                }
-            },
-            dismissButton = { SmallAction("取消") { editing = false } },
-        )
-    }
-}
-
-@Composable
-internal fun PlanForm(state: PlannerState, vm: PlannerViewModel, wishes: List<WishItem>) {
-    val b = state.draft
-    val caps = state.caps
-    val set = vm::edit
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    var pickWish by rememberSaveable { mutableStateOf(false) }
-    val options = wishes.filterNot { it.isVisited }.map { it.title }.distinct()
-    Hero(b.area, "${dayLabel(b.date)}  ·  双人 ¥${b.budget}")
-    Panel {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Heading("想怎样度过这半天？")
-            if (options.isNotEmpty()) SmallAction("选心愿") { pickWish = true }
-        }
-        OutlinedTextField(
-            value = b.note,
-            onValueChange = { if (it.length <= 240) set(b.copy(note = it)) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            minLines = 2,
-            maxLines = 5,
-            placeholder = { Text("想先拍照，再找个安静的地方喝咖啡。", color = muted, fontSize = 15.sp) },
-            colors =
-                OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = rose,
-                    unfocusedBorderColor = muted.copy(alpha = .28f),
-                ),
-        )
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SmallAction("江边散步", true) {
-                set(
-                    b.copy(
-                        area = "江汉路",
-                        me = "拍照",
-                        partner = "散步",
-                        note = "在江汉关拍照，然后沿街散步",
-                        indoor = false,
-                        nearby = false,
-                        avoid = "",
-                    )
-                )
-            }
-            SmallAction("雨天看展", true) {
-                val date = LocalDate.parse(b.date)
-                set(
-                    b.copy(
-                        area = "东湖听涛",
-                        me = "看展",
-                        partner = "美食",
-                        note = "想避雨看展，再一起吃饭",
-                        indoor = true,
-                        start = 600,
-                        end = 810,
-                        nearby = false,
-                        avoid = "",
-                        date =
-                            if (
-                                date.dayOfWeek.value == 1 &&
-                                    date.isBefore(LocalDate.now(china).plusDays(14))
-                            )
-                                date.plusDays(1).toString()
-                            else b.date,
-                    )
-                )
-            }
-            SmallAction("安静看书", true) {
-                set(
-                    b.copy(
-                        area = "楚河汉街",
-                        me = "书店",
-                        partner = "咖啡",
-                        note = "看书喝咖啡，少走路",
-                        nearby = true,
-                        indoor = true,
-                        avoid = "",
-                    )
-                )
+            } else Caption("可在发现页选择必去地点，再填写预约时刻。")
+            for ((k, label) in
+                mapOf(
+                    "model" to "DeepSeek 选择工具（必需）",
+                    "weather" to "武汉天气",
+                    "map" to "高德地点及路线（含起终点，必需）",
+                    "web" to "Brave 搜索商家及官网核查（必需）",
+                    "memory" to "使用我的偏好",
+                    "backgroundReview" to "出发前后台复核",
+                )) {
+                val enabled =
+                    if (k in setOf("backgroundReview", "memory")) p.config.child("consents").flag(k)
+                    else
+                        p.config.child("providers").flag(k) &&
+                            p.config.child("consents").text(k, "true") == "true"
+                if (enabled) Toggle(label, d.flag(k)) { set(k, it) }
+                else Caption("$label · 未开通或未授权")
             }
         }
-    }
-    Panel {
-        Heading("约会安排")
-        Column {
-            SelectLine("武汉片区", b.area, Icons.Rounded.Place, districts) { set(b.copy(area = it)) }
-            DateAndTime(b, set)
-            Budget(b, set)
-        }
-        Caption("北京时间 · 1–6 小时 · 第一站开始，不含往返")
-        b.validation()?.let { Text(it, color = rose, fontSize = 13.sp) }
-    }
-    Panel {
-        Heading("两个人的偏好")
-        Column {
-            val choices = listOf("") + interests
-            SelectLine("我想去", b.me, Icons.Rounded.Face, choices) { set(b.copy(me = it)) }
-            SelectLine("对方想去", b.partner, Icons.Rounded.FavoriteBorder, choices) {
-                set(b.copy(partner = it))
-            }
-            SelectLine("排除活动", b.avoid, Icons.Rounded.Block, choices, "不排除") {
-                set(b.copy(avoid = it))
-            }
-            Option("只选室内活动", b.indoor) { set(b.copy(indoor = it)) }
-            Option("每段步行不超过 12 分钟", b.nearby) { set(b.copy(nearby = it)) }
-        }
-    }
-    Panel {
-        ChoiceLine("联网与个性化", if (advanced) "收起" else "展开", Icons.Rounded.AutoAwesome) {
-            advanced = !advanced
-        }
-        Caption(
-            when {
-                caps == null -> "连接服务后即可规划。"
-                b.ai -> "模型辅助筛选 · 时间与预算由程序复核"
-                else -> "按关键词和地点库规划 · 费用为估算"
-            }
-        )
-        if (advanced && caps != null) {
-            Column {
-                val sources =
-                    listOfNotNull("天气".takeIf { caps.weather }, "高德".takeIf { caps.map })
-                        .joinToString("、")
-                Option(
-                    "联网查询" + if (sources.isBlank()) "" else " · $sources",
-                    b.online,
-                    caps.online,
-                ) {
-                    set(b.copy(online = it, web = b.web && it))
-                }
-                Option("检索公开网页", b.web, b.online && caps.web) { set(b.copy(web = it)) }
-                Option("允许将心愿发给模型", b.ai, caps.model) { set(b.copy(ai = it)) }
-                Option("参考以前的行程评价", state.memory, onChange = vm::rememberVotes)
-            }
-            Caption("灰色选项需要服务端配置对应能力。网页检索还需开启联网。第三方服务只会收到所需的数据。")
-        }
-    }
-    Caption("提交后，服务端保存本次心愿与行程 30 天，随时可以删除。请勿填写敏感信息。")
-    if (pickWish)
-        AlertDialog(
-            onDismissRequest = { pickWish = false },
-            title = { Text("从心愿池添加") },
-            containerColor = paper,
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Caption("只有选中的心愿会填入表单，提交前可以修改。")
-                    options.forEach { title ->
-                        SmallAction(title) {
-                            set(b.copy(note = (b.note + " " + title).trim().take(240)))
-                            pickWish = false
+        val required = listOf("map", "model", "web")
+        val missing = required.filterNot { p.config.child("providers").flag(it) }
+        val denied = required.any { p.config.child("consents").text(it, "true") != "true" }
+        val authorized = required.all { d.flag(it) }
+        if (missing.isNotEmpty()) {
+            val names = mapOf("map" to "高德", "model" to "DeepSeek", "web" to "Brave")
+            Caption("暂不能生成行程，服务未配置：" + missing.joinToString("、") { names.getValue(it) })
+        } else if (denied) Caption("请先在授权与偏好中允许地图、模型和网页查询")
+        else if (!authorized) Caption("请在更多条件中授权本次使用高德、DeepSeek 和 Brave")
+        if (d.flag("memory")) {
+            val fields = mapOf("defaultBudget" to "budget","defaultWalk" to "walk","defaultIndoor" to "indoor","defaultModes" to "transit","defaultCount" to "count")
+            p.preferences.forEach { pref ->
+                val k = fields[pref.text("tag")]
+                if (k != null && (if (k == "budget") !d.flag("unlimited") && d.text(k).isBlank() else !d.has(k))) {
+                    Caption("使用常用条件 · " + pref.text("content") + "（本次填写优先）")
+                    SmallAction("本次不用 · " + pref.text("content")) {
+                        when (k) {
+                            "budget" -> set("unlimited", true)
+                            "walk" -> set("walk", "30")
+                            "count" -> set("count", "2")
+                            else -> set(k, false)
                         }
                     }
                 }
-            },
-            confirmButton = { SmallAction("取消") { pickWish = false } },
-        )
+            }
+        }
+        MainAction("生成行程", !p.busy && !p.offline && missing.isEmpty() && !denied && authorized) { send(true) }
+        SmallAction("保存为云端草稿", !p.busy && !p.offline) { send(false) }
+    }
 }

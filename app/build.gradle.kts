@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.net.URI
 
 plugins {
     id("com.android.application")
@@ -36,8 +37,8 @@ android {
         applicationId = "com.example.dateapp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "2.0.0"
 
         buildConfigField(
             "String",
@@ -107,6 +108,9 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.datastore:datastore-preferences-core:1.1.7")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation(project(":core:model"))
     implementation(project(":core:network"))
     implementation(project(":core:domain"))
@@ -144,4 +148,22 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4:1.9.5")
+}
+
+
+
+// Fail a production build early when no trusted API origin has been selected.
+val validateProductionOrigin by tasks.registering {
+    val origin = readLocalProperty("jiaqi.url")
+    inputs.property("origin", origin)
+    doLast {
+        val uri = URI.create(origin)
+        require(uri.scheme == "https" && uri.host != null && uri.userInfo == null &&
+            uri.query == null && uri.fragment == null && uri.path in listOf("", "/")) {
+            "Set jiaqi.url to the production HTTPS origin in local.properties"
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(validateProductionOrigin)
 }

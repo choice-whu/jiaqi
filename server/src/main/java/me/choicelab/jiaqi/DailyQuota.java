@@ -18,7 +18,14 @@ class DailyQuota {
   }
 
   // Reserve before each outgoing request, including retries. Never store queries or keys.
+  interface Meter {
+    void reserve(String name) throws IOException;
+  }
+
+  static final ThreadLocal<Meter> meter = new ThreadLocal<>();
+
   void take(String provider, int fallback) throws IOException {
+    if (meter.get() != null) meter.get().reserve(provider);
     int limit = env.getProperty(provider + "_DAILY_LIMIT", Integer.class, fallback);
     if (limit < 1) throw new IOException("provider disabled");
     String day = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString();

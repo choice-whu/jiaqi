@@ -53,7 +53,7 @@ fun openVenue(context: Context, name: String, red: Boolean = false) {
 }
 
 @Composable
-internal fun RouteMap(plan: Plan) {
+internal fun RouteMap(plan: MapPlan) {
     var agreement by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(false) }
     val positions =
@@ -118,7 +118,7 @@ internal fun RouteMap(plan: Plan) {
 }
 
 @Composable
-private fun NativeMap(plan: Plan, points: List<Position>) {
+private fun NativeMap(plan: MapPlan, points: List<Position>) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view =
