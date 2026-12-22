@@ -24,7 +24,7 @@ if day.weekday() == 0:
     day += dt.timedelta(days=1)
 start = time.monotonic()
 try:
-    job = call("outings", dict(brief=dict(area="东湖听涛", count=1, preferences=["看展"],
+    job = call("outings", dict(brief=dict(area="东湖听涛", count=1, must=["d4"], preferences=["看展"],
                note="想去湖北美术馆看展，核实营业及预约", budget=dict(amountFen=10000),
                departAt=f"{day}T10:00+08:00", latestArrival=f"{day}T17:00+08:00"),
                permissions=dict(map=True, web=True, model=True, weather=True)))
@@ -46,7 +46,7 @@ try:
     print("warnings", row.get("warnings"))
     assert any(a["actor"] == "MODEL" for a in row["trace"]), "no valid model action"
     assert any(t["provider"] == "OFFICIAL" and t["status"] == "OK" for t in row["tools"])
-    assert all(f["subjectId"] == "d4" for f in evidence)
+    assert stop["stopKey"]=="d4" and evidence and stop["poiId"] and all(f["subjectId"] == stop["poiId"] for f in evidence)
     if any(f["conflict"] for f in evidence):
         assert any(a["tool"] == "verifyFact" for a in row["trace"])
     if any(f["selected"] and f["field"] == "closureNotice" and f["value"] for f in evidence):

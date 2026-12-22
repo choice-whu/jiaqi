@@ -26,7 +26,43 @@ class Identity {
   }
 
   boolean mail() {
+    if (resendConfigured())
+      return !tools.setting("RESEND_API_KEY").isBlank()
+          && tools.setting("MAIL_FROM").matches("[^@\\s<>]+@[^@\\s<>]+[.][^@\\s<>]+");
     return !tools.setting("SMTP_HOST").isBlank() && !tools.setting("SMTP_FROM").isBlank();
+  }
+
+  private boolean resendConfigured() {
+    return !tools.setting("RESEND_API_KEY").isBlank() || !tools.setting("MAIL_FROM").isBlank();
+  }
+
+  void sendVerification(String cid, String email, String code) {
+    String subject = "佳期个人账号验证", message = "验证码 " + code + "，10 分钟内有效，请勿转发。";
+    if (resendConfigured()) {
+      try {
+        var response =
+            tools.call(
+                "https://api.resend.com/emails",
+                Map.of(
+                    "Authorization", "Bearer " + tools.setting("RESEND_API_KEY"),
+                    "Idempotency-Key", "jiaqi/" + cid),
+                obj(
+                    "from",
+                    tools.setting("MAIL_FROM"),
+                    "to",
+                    List.of(email),
+                    "subject",
+                    subject,
+                    "text",
+                    message));
+        if (response.path("id").asText("").isBlank()) throw new java.io.IOException();
+        return;
+      } catch (Exception e) {
+        if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+        throw new Problem(503, "DELIVERY", "邮件发送失败");
+      }
+    }
+    sendSmtp(email, subject, message);
   }
 
   String issue(HttpServletResponse res, String owner, boolean verified) {
@@ -174,6 +210,11 @@ class Identity {
         email,
         hash(cid + code),
         now().plusMinutes(10));
+    sendVerification(cid, email, code);
+    return obj("challengeId", cid);
+  }
+
+  private void sendSmtp(String email, String subject, String message) {
     var smtp = new JavaMailSenderImpl();
     smtp.setHost(tools.setting("SMTP_HOST"));
     smtp.setPort(
@@ -193,14 +234,13 @@ class Identity {
     var msg = new SimpleMailMessage();
     msg.setFrom(tools.setting("SMTP_FROM"));
     msg.setTo(email);
-    msg.setSubject("佳期个人账号验证");
-    msg.setText("验证码 " + code + "，10 分钟内有效，请勿转发。");
+    msg.setSubject(subject);
+    msg.setText(message);
     try {
       smtp.send(msg);
     } catch (MailException e) {
       throw new Problem(503, "DELIVERY", "邮件发送失败");
     }
-    return obj("challengeId", cid);
   }
 
   ObjectNode verify(String digest, ObjectNode u, ObjectNode b, HttpServletResponse res) {

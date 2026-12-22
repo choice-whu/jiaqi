@@ -23,7 +23,22 @@ class Gateway {
     this.db = db;
   }
 
-  record Branch(String poiId, String name, String address, Tools.Point point) {}
+  record Branch(
+      String poiId, String name, String address, Tools.Point point, String today, String weekly) {
+    Branch(String id, String name, String address, Tools.Point point) {
+      this(id, name, address, point, "", "");
+    }
+
+    static Branch from(JsonNode item, Tools.Point point) {
+      return new Branch(
+          item.path("id").asText(),
+          item.path("name").asText(),
+          item.path("address").asText(""),
+          point,
+          item.at("/business/opentime_today").asText(""),
+          item.at("/business/opentime_week").asText(""));
+    }
+  }
 
   record Direction(
       int seconds,
@@ -85,7 +100,7 @@ class Gateway {
         } catch (IOException ignored) {
           continue;
         }
-      hits.put(id, new Branch(id, label, item.path("address").asText(), point));
+      hits.put(id, Branch.from(item, point));
       if (nearby) break;
     }
     if (hits.size() != 1) throw new IOException(hits.isEmpty() ? "NO_MATCH" : "AMBIGUOUS");
@@ -192,9 +207,11 @@ class Gateway {
           || !(Math.hypot(
                   (point.lng() - center.lng()) * 96000, (point.lat() - center.lat()) * 111000)
               <= radius)) continue;
-      result.putIfAbsent(id, new Branch(id, name, address, point));
+      result.putIfAbsent(id, Branch.from(item, point));
     }
-    return List.copyOf(result.values());
+    return result.values().stream()
+        .sorted(Comparator.comparingInt(b -> b.weekly().isBlank() && b.today().isBlank() ? 1 : 0))
+        .toList();
   }
 
   static String key(String type) {

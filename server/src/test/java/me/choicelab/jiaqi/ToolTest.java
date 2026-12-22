@@ -93,6 +93,46 @@ class ToolTest {
   }
 
   @Test
+  void emailRequiresBothSettingsAndProviderReceipt() throws Exception {
+    var tools =
+        new Tools(json, environment, org.mockito.Mockito.mock(DailyQuota.class)) {
+          @Override
+          com.fasterxml.jackson.databind.JsonNode call(
+              String endpoint, Map<String, String> headers, Object body) {
+            assertThat(endpoint).isEqualTo("https://api.resend.com/emails");
+            assertThat(headers.get("Idempotency-Key")).isEqualTo("jiaqi/test");
+            return Store.obj();
+          }
+        };
+    var service = new Identity(null, null, tools);
+    environment.setProperty("RESEND_API_KEY", "test-only");
+    assertThat(service.mail()).isFalse();
+    environment.setProperty("MAIL_FROM", "sender@example.org");
+    assertThat(service.mail()).isTrue();
+    assertThatThrownBy(() -> service.sendVerification("test", "test@example.org", "000000"))
+        .isInstanceOf(Store.Problem.class);
+  }
+
+  @Test
+  void amapHoursRequireUnambiguousWindowAndNeverProveReservations() {
+    var place = Store.obj("poiId", "abc", "weekly", "09:00-11:00;12:00-19:00");
+    var ctx =
+        Store.obj(
+            "brief",
+            Store.obj("departAt", "2027-01-12T11:00+08:00"),
+            "places",
+            Store.obj("k", place));
+    MerchantHours.amap(ctx, "k");
+    assertThat(ctx.has("facts")).isFalse();
+    ((com.fasterxml.jackson.databind.node.ObjectNode) ctx.at("/places/k"))
+        .put("weekly", "周一至周日 09:00-19:00");
+    MerchantHours.amap(ctx, "k");
+    assertThat(ctx.at("/facts/k/close").asInt()).isEqualTo(1140);
+    assertThat(ctx.at("/facts/k/verified").asBoolean()).isFalse();
+    assertThat(ctx.at("/evidence/k/0/sourceType").asText()).isEqualTo("AMAP");
+  }
+
+  @Test
   void regionAndSearchIdentity() {
     var hit = Store.obj("location", "114.3,30.5", "citycode", "027");
     assertThat(Gateway.wuhan(hit)).isTrue();

@@ -38,7 +38,7 @@ def wait_plans(session, job, started):
         assert time.monotonic() - started < 55
         time.sleep(.65)
     print(row["state"], row.get("outcome"), round(time.monotonic() - started, 2), row.get("usage"))
-    print("tools", [(t["provider"], t["status"], t.get("errorCode"), t.get("resultCount")) for t in row.get("tools") or []])
+    print("tools", [(t["provider"], t["status"], t.get("errorCode"), t.get("resultCount"),t.get("placeName")) for t in row.get("tools") or []])
     print("decisions", [(a["actor"], a["tool"], a.get("subject"), a["observation"]) for a in row.get("trace") or []])
     assert row["state"] == "SUCCEEDED" and row["rounds"] <= 3
     plans = [request(session, "outings/" + job["outingId"] + "/plans/" + p["planId"])

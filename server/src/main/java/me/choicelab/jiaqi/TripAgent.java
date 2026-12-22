@@ -397,7 +397,7 @@ class TripAgent {
         && !(feasible
             && LivePlanning.covered(x, candidates.path(0))
             && x.path("issues").isEmpty()
-            && research.menu(x).stream().noneMatch(a -> a.name().equals("verifyFact")))
+            && x.path("facts").findValues("conflicts").stream().allMatch(JsonNode::isEmpty))
         && more
         && x.path("modelCalls").asInt() < 3) x.put("next", "DECIDE");
     else LivePlanning.finish(x);

@@ -1,6 +1,7 @@
 """Run against the deployed origin. Reject a healthy v1 or missing providers."""
 import os
 import sys
+import time
 from urllib.parse import urlsplit
 
 import requests
@@ -13,7 +14,14 @@ def verify():
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
             or parsed.path or parsed.query or parsed.fragment):
         sys.exit("BLOCKED HTTPS origin required")
-    health = requests.get(origin + "/actuator/health", timeout=95, allow_redirects=False)
+    # Only repeat idempotent readiness probes while the hosting platform wakes up.
+    deadline = time.monotonic() + 155
+    while True:
+        health = requests.get(origin + "/actuator/health", timeout=95, allow_redirects=False)
+        if health.status_code not in (502, 503, 504) or time.monotonic() >= deadline:
+            break
+        print("waiting for deployment", health.status_code)
+        time.sleep(7)
     assert health.status_code == 200 and health.json()["status"] == "UP", health.status_code
     client = requests.Session()
     cfg = request(client, "config")

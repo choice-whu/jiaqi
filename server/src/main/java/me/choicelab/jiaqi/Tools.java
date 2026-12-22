@@ -101,7 +101,7 @@ class Tools {
                     "role",
                     "system",
                     "content",
-                    "你是武汉行程调度员。根据目标和上轮结果选择一个尚未执行的工具。先核验必去场馆开放信息，雨天优先室内，费用超限优先低价。只用给出的参数，不输出解释。"),
+                    "你是武汉行程调度员。根据目标和上轮结果选择一个尚未执行的工具。先核验必去场馆开放信息，雨天优先室内，费用超限优先低价。每轮必须且只能调用一个工具。禁止并行调用。只用给出的参数，不输出解释。"),
                 Map.of("role", "user", "content", state.toString())));
     if ("api.deepseek.com".equalsIgnoreCase(URI.create(endpoint).getHost())) {
       request.set("thinking", Store.obj("type", "disabled"));
@@ -241,10 +241,53 @@ class Tools {
   private final java.util.concurrent.locks.Lock forecastLock =
       new java.util.concurrent.locks.ReentrantLock();
 
+  private JsonNode metSeries;
+  private Instant metUntil = Instant.EPOCH;
+
+  private Forecast metForecast(Planner.Brief b, Instant now) throws Exception {
+    if (!now.isBefore(metUntil)) {
+      quota.take("WEATHER", 200);
+      var response =
+          fetch(
+              url(
+                  "MET_URL",
+                  "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=30.56&lon=114.33"),
+              Map.of("User-Agent", "Jiaqi/2.0 https://github.com/choice-whu/jiaqi"),
+              null);
+      try (var stream = response.body()) {
+        var data = parse(response, stream);
+        var series = data.at("/properties/timeseries");
+        if (!series.isArray()
+            || series.isEmpty()
+            || Instant.parse(data.at("/properties/meta/updated_at").asText())
+                .isBefore(now.minus(Duration.ofHours(12))))
+          throw new IOException("WEATHER_UNAVAILABLE");
+        var expiry =
+            response
+                .headers()
+                .firstValue("Expires")
+                .map(
+                    s ->
+                        ZonedDateTime.parse(
+                                s, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                            .toInstant())
+                .orElse(now.plusSeconds(600));
+        if (!expiry.isAfter(now)) throw new IOException("WEATHER_UNAVAILABLE");
+        metUntil = expiry;
+        metSeries = series;
+      }
+    }
+    return windowForecast(metSeries, b);
+  }
+
   Forecast forecast(Planner.Brief b) throws Exception {
     forecastLock.lockInterruptibly();
     try {
       Instant now = Instant.now();
+      var provider = setting("WEATHER_PROVIDER");
+      if ("MET".equals(provider)) return metForecast(b, now);
+      if (!provider.isEmpty() && !"OPEN_METEO".equals(provider))
+        throw new IOException("WEATHER_UNAVAILABLE");
       daily.values().removeIf(item -> !item.until.isAfter(now));
       CachedDay cached = daily.get(b.date());
       if (cached == null && !now.isBefore(nextPrimary)) {
@@ -401,15 +444,13 @@ class Tools {
     String query =
         encode(
             "武汉 "
-                + name
-                + " "
-                + date.getYear()
-                + " "
-                + (type.equals("看展") ? "开放 预约 展览" : "营业时间 攻略"));
+                + (type.equals("看展")
+                    ? name + " " + date.getYear() + " 开放 预约 展览"
+                    : name.replaceAll("[（）()]", " ").strip()));
     var data =
         call(
             url("SEARCH_URL", "https://api.search.brave.com/res/v1/web/search")
-                + "?count=8&search_lang=zh-hans&q="
+                + "?count=15&search_lang=zh-hans&text_decorations=false&q="
                 + query,
             Map.of("X-Subscription-Token", setting("BRAVE_KEY")),
             null);
@@ -438,14 +479,31 @@ class Tools {
     return links;
   }
 
+  private static String searchable(String text) {
+    return MerchantHours.clean(text).toLowerCase(Locale.ROOT).replaceAll("[·•()【】「」\\-]", "");
+  }
+
   static boolean mentions(JsonNode item, String name) {
-    String normalized = MerchantHours.clean(name).toLowerCase(Locale.ROOT);
-    if (normalized.isBlank()) return false;
-    for (String field : List.of("title", "description")) {
-      var value = org.jsoup.Jsoup.parseBodyFragment(item.path(field).asText()).text();
-      if (MerchantHours.clean(value).toLowerCase(Locale.ROOT).contains(normalized)) return true;
+    String normalized = searchable(name);
+    if (normalized.length() < 2) return false;
+    // Store suffixes may be written separately. Require both parts in the same result.
+    String full = MerchantHours.clean(name);
+    int i = full.lastIndexOf('(');
+    String brand = "", branch = "";
+    if (i > 1 && full.endsWith("店)")) {
+      brand = searchable(full.substring(0, i));
+      branch = searchable(full.substring(i + 1, full.length() - 2));
     }
-    return false;
+    var text =
+        searchable(
+            org.jsoup.Jsoup.parseBodyFragment(
+                    item.path("title").asText() + " " + item.path("description").asText())
+                .text());
+    return text.contains(normalized)
+        || brand.length() >= 2
+            && branch.length() >= 3
+            && text.contains(brand)
+            && text.contains(branch);
   }
 
   private long lastMapCall;
@@ -453,7 +511,7 @@ class Tools {
   private synchronized void paceMap() throws InterruptedException {
     long now = System.nanoTime();
     if (lastMapCall != 0)
-      TimeUnit.NANOSECONDS.sleep(TimeUnit.MILLISECONDS.toNanos(260) - (now - lastMapCall));
+      TimeUnit.NANOSECONDS.sleep(TimeUnit.MILLISECONDS.toNanos(650) - (now - lastMapCall));
     lastMapCall = System.nanoTime();
   }
 
@@ -468,11 +526,13 @@ class Tools {
                 + "?key="
                 + encode(setting("AMAP_KEY"))
                 + "&"
-                + params,
+                + params
+                + (poi ? "&show_fields=business" : ""),
             Map.of(),
             null);
     if (!"1".equals(d.path("status").asText())) {
-      log.warn("AMap returned infocode {}", d.path("infocode").asInt(-1));
+      log.warn("AMap {} returned infocode {}", path, d.path("infocode").asInt(-1));
+      if (d.path("infocode").asInt() == 10021) throw new IOException("QUOTA_EXCEEDED");
       throw new IOException();
     }
     if (poi) {

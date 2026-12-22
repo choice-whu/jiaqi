@@ -313,6 +313,7 @@ final class Research {
       case "webSearch" -> {
         String name = name(x, k);
         x.withObject("/searched").put(k, true);
+        if (!ROOTS.containsKey(name)) MerchantHours.amap(x, k);
         int resultCount = 0;
         if (gateway.tools.searchEnabled()) {
           var links =
@@ -325,7 +326,9 @@ final class Research {
           else {
             resultCount = links.size();
             var logs = x.path("tools");
-            ((ObjectNode) logs.path(logs.size() - 1)).put("resultCount", links.size());
+            ((ObjectNode) logs.path(logs.size() - 1))
+                .put("resultCount", links.size())
+                .put("placeName", name);
             for (var link : links) source(x, k, name, link);
             if (!links.isEmpty()) x.withObject("/searchSubjects").put(k, subject(x, k));
             if (x.path("localIds").has(k)) {

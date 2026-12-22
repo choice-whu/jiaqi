@@ -62,6 +62,30 @@ final class MerchantHours {
     return OfficialSources.minutes(s);
   }
 
+  static void amap(ObjectNode ctx, String key) {
+    var place = ctx.path("places").path(key);
+    String id = place.path("poiId").asText("");
+    if (!id.matches("[A-Za-z0-9_-]{3,40}")) return;
+    var day = Research.day(ctx);
+    boolean dated = day.equals(now().toLocalDate()) && !place.path("today").asText("").isBlank();
+    String raw = clean(place.path(dated ? "today" : "weekly").asText(""));
+    var match =
+        java.util.regex.Pattern.compile(
+                "(?:(?:周一至周日|周一到周日|每天|每日):?)?([0-2]?\\d:[0-5]\\d)[-至~]([0-2]?\\d:[0-5]\\d)")
+            .matcher(raw);
+    if (!match.matches()) return;
+    int start = OfficialSources.minutes(match.group(1)),
+        end = OfficialSources.minutes(match.group(2));
+    if (start >= end || end > 1440) return;
+    var facts = new ArrayList<ObjectNode>();
+    String link = "https://www.amap.com/place/" + id;
+    OfficialSources.add(facts, id, day, link, "open", start, dated);
+    OfficialSources.add(facts, id, day, link, "close", end, dated);
+    var evidence = ctx.withObject("/evidence").withArray(key);
+    for (var f : facts) evidence.add(f.put("sourceType", "AMAP"));
+    ctx.withObject("/facts").set(key, OfficialSources.reconcile(evidence, id, day));
+  }
+
   static void attach(ObjectNode ctx, String key, JsonNode data) {
     var place = ctx.path("places").path(key);
     var day = Research.day(ctx);
