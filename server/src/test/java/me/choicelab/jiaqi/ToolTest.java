@@ -93,6 +93,18 @@ class ToolTest {
   }
 
   @Test
+  void regionAndSearchIdentity() {
+    var hit = Store.obj("location", "114.3,30.5", "citycode", "027");
+    assertThat(Gateway.wuhan(hit)).isTrue();
+    assertThat(Gateway.wuhan(hit.put("adcode", "420200"))).isFalse();
+    assertThat(Gateway.wuhan(hit.put("adcode", "420102").put("cityname", "黄石市"))).isFalse();
+    assertThat(Gateway.wuhan(hit.put("cityname", "武汉市").put("location", "NaN,30.5"))).isFalse();
+    assertThat(Gateway.wuhan(Store.obj("location", "114.3,30.5"))).isFalse();
+    assertThat(Tools.mentions(Store.obj("title", "ABC 咖啡<em>（东湖店）</em>"), "abc咖啡(东湖店)")).isTrue();
+    assertThat(Tools.mentions(Store.obj("title", "ABC咖啡(汉街店)"), "abc咖啡(东湖店)")).isFalse();
+  }
+
+  @Test
   void v2BoundedMapDiscoveryAndSearchCannotAttest() throws Exception {
     var tools = new Tools(json, environment, org.mockito.Mockito.mock(DailyQuota.class));
     var gateway = new Gateway(tools, null);

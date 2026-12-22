@@ -427,7 +427,7 @@ class Tools {
             && uri.getHost().matches("[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}")
             && uri.getPort() == -1
             && uri.getUserInfo() == null
-            && (title + item.path("description").asText()).contains(name)
+            && mentions(item, name)
             && !title.isEmpty()
             && title.length() <= 180
             && uri.toString().length() < 1500) links.add(new Link(title, uri.toASCIIString()));
@@ -438,11 +438,32 @@ class Tools {
     return links;
   }
 
+  static boolean mentions(JsonNode item, String name) {
+    String normalized = MerchantHours.clean(name).toLowerCase(Locale.ROOT);
+    if (normalized.isBlank()) return false;
+    for (String field : List.of("title", "description")) {
+      var value = org.jsoup.Jsoup.parseBodyFragment(item.path(field).asText()).text();
+      if (MerchantHours.clean(value).toLowerCase(Locale.ROOT).contains(normalized)) return true;
+    }
+    return false;
+  }
+
+  private long lastMapCall;
+
+  private synchronized void paceMap() throws InterruptedException {
+    long now = System.nanoTime();
+    if (lastMapCall != 0)
+      TimeUnit.NANOSECONDS.sleep(TimeUnit.MILLISECONDS.toNanos(260) - (now - lastMapCall));
+    lastMapCall = System.nanoTime();
+  }
+
   JsonNode amap(String path, String params) throws Exception {
+    boolean poi = path.startsWith("/place/");
+    if (env.matchesProfiles("render")) paceMap();
     quota.take("AMAP", 240);
     var d =
         call(
-            url("AMAP_URL", "https://restapi.amap.com/v3")
+            url("AMAP_URL", "https://restapi.amap.com/" + (poi ? "v5" : "v3"))
                 + path
                 + "?key="
                 + encode(setting("AMAP_KEY"))
@@ -453,6 +474,24 @@ class Tools {
     if (!"1".equals(d.path("status").asText())) {
       log.warn("AMap returned infocode {}", d.path("infocode").asInt(-1));
       throw new IOException();
+    }
+    if (poi) {
+      int identified = 0, mapped = 0, wuhan = 0, addressed = 0;
+      for (var hit : d.path("pois")) {
+        if (!hit.path("id").asText("").isBlank()) identified++;
+        if (coordinates(hit) != null) mapped++;
+        if (Gateway.wuhan(hit)) wuhan++;
+        if (!hit.path("address").asText("").isBlank()) addressed++;
+      }
+      if (wuhan == 0 || mapped == 0 || identified == 0 || addressed == 0)
+        log.warn(
+            "AMap {} rows={} identified={} mapped={} wuhan={} addressed={}",
+            path,
+            d.path("pois").size(),
+            identified,
+            mapped,
+            wuhan,
+            addressed);
     }
     return d;
   }
@@ -474,7 +513,7 @@ class Tools {
                 + p.lng()
                 + ","
                 + p.lat()
-                + "&radius=450&sortrule=distance&offset=8&keywords="
+                + "&radius=450&sortrule=distance&page_size=8&keywords="
                 + encode(keyword));
     for (var item : data.path("pois")) {
       String name = item.path("name").asText();
@@ -492,7 +531,8 @@ class Tools {
     String[] xy = item.path("location").asText().split(",", -1);
     if (xy.length != 2) return null;
     try {
-      return new Point(Double.parseDouble(xy[0]), Double.parseDouble(xy[1]));
+      var pt = new Point(Double.parseDouble(xy[0]), Double.parseDouble(xy[1]));
+      return Math.abs(pt.lng()) <= 180 && Math.abs(pt.lat()) <= 90 ? pt : null;
     } catch (NumberFormatException ignored) {
       return null;
     }
@@ -514,7 +554,8 @@ class Tools {
           "东湖行吟阁", Set.of("行吟阁"));
 
   Point locate(Place p, String name) throws Exception {
-    var data = amap("/place/text", "city=420100&citylimit=true&offset=5&keywords=" + encode(name));
+    var data =
+        amap("/place/text", "region=420100&city_limit=true&page_size=5&keywords=" + encode(name));
     return matchPlace(p, name, data.path("pois"));
   }
 

@@ -53,6 +53,17 @@ final class LivePlanning {
     return "";
   }
 
+  static boolean covered(ObjectNode x, com.fasterxml.jackson.databind.JsonNode plan) {
+    if (plan.path("stops").isEmpty()) return false;
+    for (var stop : plan.path("stops")) {
+      String k = ref(stop);
+      if (x.path("actual").has(k)) continue;
+      String id = stop.path("poiId").asText("");
+      if (id.isBlank() || !id.equals(x.path("searchSubjects").path(k).asText(""))) return false;
+    }
+    return true;
+  }
+
   static void finish(ObjectNode x) {
     boolean model = false, map = false;
     for (var action : x.path("trace"))
@@ -67,13 +78,7 @@ final class LivePlanning {
     else if (!x.path("candidates").isEmpty()) {
       var kept = JSON.createArrayNode();
       for (var plan : x.path("candidates")) {
-        boolean covered = true;
-        for (var stop : plan.path("stops")) {
-          String k = ref(stop);
-          if (x.path("actual").has(k)) continue;
-          covered &= stop.path("poiId").asText().equals(x.path("searchSubjects").path(k).asText());
-        }
-        if (covered) kept.add(plan);
+        if (covered(x, plan)) kept.add(plan);
       }
       if (kept.isEmpty()) fail(x, "SEARCH_INCOMPLETE", "Brave 未返回各站对应的网页或门店资料，无法完成核查");
       else {

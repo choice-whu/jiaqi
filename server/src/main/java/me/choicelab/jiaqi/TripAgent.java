@@ -394,6 +394,10 @@ class TripAgent {
     if (round < 3
         && Research.remaining(x) > 18
         && !pass
+        && !(feasible
+            && LivePlanning.covered(x, candidates.path(0))
+            && x.path("issues").isEmpty()
+            && research.menu(x).stream().noneMatch(a -> a.name().equals("verifyFact")))
         && more
         && x.path("modelCalls").asInt() < 3) x.put("next", "DECIDE");
     else LivePlanning.finish(x);
@@ -525,6 +529,7 @@ class TripAgent {
       var hit = gateway.call(x, "AMAP", k, () -> gateway.resolve(name, priorStop ? null : p));
       x.withObject("/resolved").put(k, true);
       if (hit != null) {
+        if (excluded.contains(Research.mapKey(hit.poiId()))) continue;
         if (priorStop) {
           boolean same = false;
           for (var prev : old)
@@ -1083,7 +1088,8 @@ class TripAgent {
     candidates.sort(
         Comparator.comparingInt(
                 (ObjectNode p) ->
-                    p.path("score").asInt()
+                    (LivePlanning.covered(x, p) ? 1000000 : 0)
+                        + p.path("score").asInt()
                         + (p.path("validation").asText().equals("PASS") ? 100000 : 0))
             .reversed());
     if (candidates.size() > 3) candidates.subList(3, candidates.size()).clear();

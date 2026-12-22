@@ -424,6 +424,10 @@ final class Research {
             : facts.path("verified").asBoolean() ? "VERIFIED" : "PARTIAL";
   }
 
+  static String mapKey(String poiId) {
+    return "m" + hash((OpenMap.osm(poiId) ? "" : "AMAP:") + poiId).substring(0, 16);
+  }
+
   String searchPlaces(ObjectNode x, String category) {
     String area = brief(x).path("area").asText();
     var center =
@@ -433,7 +437,13 @@ final class Research {
             .orElseGet(
                 () -> ALL.stream().filter(p -> p.area().equals(area)).findFirst().orElseThrow());
     var template = ALL.stream().filter(p -> p.type().equals(category)).findFirst().orElseThrow();
-    Place focus = center;
+    Place focus =
+        strings(brief(x).path("must")).stream()
+            .filter(k -> known(x, k))
+            .map(k -> place(x, k))
+            .filter(p -> p.area().equals(area))
+            .findFirst()
+            .orElse(center);
     if (x.has("target") && known(x, x.path("target").asText()))
       focus = place(x, x.path("target").asText());
     else if (x.at("/places/current/point").isObject()) {
@@ -459,8 +469,8 @@ final class Research {
     int added = 0;
     for (var hit : result) {
       var point = hit.point();
-      String key =
-          "m" + hash((OpenMap.osm(hit.poiId()) ? "" : "AMAP:") + hit.poiId()).substring(0, 16);
+      String key = mapKey(hit.poiId());
+      if (strings(brief(x).path("exclude")).contains(key)) continue;
       boolean duplicate = false;
       for (var v : x.path("places"))
         if (v.path("poiId").asText().equals(hit.poiId())

@@ -38,6 +38,19 @@ class Gateway {
     return URLEncoder.encode(s, StandardCharsets.UTF_8);
   }
 
+  static boolean wuhan(JsonNode item) {
+    var pt = Tools.coordinates(item);
+    if (pt == null || !(pt.lng() > 113.6 && pt.lng() < 115.1 && pt.lat() > 29.9 && pt.lat() < 31.4))
+      return false;
+    String district = item.path("adcode").asText(""),
+        city = item.path("citycode").asText(""),
+        name = item.path("cityname").asText("");
+    return (!district.isBlank() || !city.isBlank() || !name.isBlank())
+        && (district.isBlank() || district.matches("4201[0-9]{2}"))
+        && (city.isBlank() || city.equals("027") || city.equals("27"))
+        && (name.isBlank() || Set.of("武汉市", "武汉").contains(name));
+  }
+
   Branch resolve(String name, Place anchor) throws Exception {
     boolean nearby = anchor != null && Set.of("咖啡", "书店", "美食").contains(anchor.type());
     var data =
@@ -48,10 +61,10 @@ class Gateway {
                     + anchor.lng()
                     + ","
                     + anchor.lat()
-                    + "&radius=450&sortrule=distance&offset=8&keywords="
+                    + "&radius=450&sortrule=distance&page_size=8&keywords="
                     + enc(anchor.type()))
             : tools.amap(
-                "/place/text", "city=420100&citylimit=true&offset=8&keywords=" + enc(name));
+                "/place/text", "region=420100&city_limit=true&page_size=8&keywords=" + enc(name));
     Map<String, Branch> hits = new LinkedHashMap<>();
     for (var item : data.path("pois")) {
       String label = item.path("name").asText(), id = item.path("id").asText();
@@ -61,11 +74,7 @@ class Gateway {
           || label.length() > 80
           || label.matches(".*(停业|装修中|停车场|已关闭).*")
           || point == null
-          || !(point.lng() > 113.6
-              && point.lng() < 115.1
-              && point.lat() > 29.9
-              && point.lat() < 31.4)
-          || !item.path("adcode").asText().startsWith("4201")) continue;
+          || !wuhan(item)) continue;
       if (nearby
           && Math.hypot((point.lng() - anchor.lng()) * 96000, (point.lat() - anchor.lat()) * 111000)
               > 450) continue;
@@ -158,7 +167,7 @@ class Gateway {
                 + center.lat()
                 + "&radius="
                 + radius
-                + "&sortrule=distance&offset=12&keywords="
+                + "&sortrule=distance&page_size=12&keywords="
                 + enc(
                     switch (type) {
                       case "看展" -> "博物馆|美术馆";
@@ -177,7 +186,7 @@ class Gateway {
           || name.length() > 80
           || address.isBlank()
           || address.length() > 120
-          || !item.path("adcode").asText().startsWith("4201")
+          || !wuhan(item)
           || name.matches(".*(停业|装修中|停车场|已关闭|入口|出口|卫生间).*")
           || point == null
           || !(Math.hypot(
