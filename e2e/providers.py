@@ -60,6 +60,9 @@ def live():
         for p in plans:
             print([(v["name"], v["coordinateSystem"], v["estimated"]) for v in p["stops"]],
                   [(v["mode"], v["seconds"], v["source"]) for v in p["legs"]])
+            print("evidence", [(v["name"],sorted({(f["sourceType"], f["field"]) for f in v.get("evidence") or []})) for v in p["stops"]])
+            for v in p["stops"]:
+                assert all(f["subjectId"] == v["poiId"] for f in v.get("evidence") or [])
         assert cfg["mapProvider"] == "AMAP" and cfg["modelProvider"] == "DEEPSEEK"
         assert cfg["searchProvider"] == "BRAVE"
         assert row["usage"].get("AMAP", 0) > 0
@@ -83,6 +86,7 @@ def live():
         assert any(t["provider"] == "OFFICIAL" and t["status"] == "OK" and t.get("evidenceIds")
                    for t in row["tools"]), "no verified official page facts"
         assert any(t["provider"] == "WEATHER" and t["status"] == "OK" for t in row["tools"])
+        assert any(v["stopKey"] == key and any(f["sourceType"] == "OFFICIAL" for f in v.get("evidence") or []) for p in plans for v in p["stops"])
         assert all(p["validation"] == "UNKNOWN" for p in plans)
         print("PASS real POIs, walking matrix, internet search, model selection, verification boundary")
         if os.getenv("REAL_REPLAN"):
@@ -103,6 +107,8 @@ def live():
             replacement = next(p for p in alternatives if
                                any(v["type"] == "咖啡" and not v["estimated"] for v in p["stops"]) and
                                any((leg["seconds"] or 0) > 0 for leg in p["legs"]))
+            print("updated routes", [(l["mode"],l["seconds"],l["source"]) for l in replacement["legs"]])
+            assert all(l["verified"] and not l["walkEstimated"] and "高德" in l["source"] for l in replacement["legs"])
             assert not request(s, route).get("activePlanId")
             print("PASS real replan", old["name"], "→", next(v["name"] for v in replacement["stops"] if v["type"] == "咖啡"),
                   "mandatory venue retained, Brave checked again, no automatic adoption")

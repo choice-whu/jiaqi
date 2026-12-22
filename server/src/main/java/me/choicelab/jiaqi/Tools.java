@@ -506,19 +506,29 @@ class Tools {
             && text.contains(branch);
   }
 
+  // Waiting inside a synchronized method pins Java 21 virtual threads. Gate the
+  // actual request so quota reservations and I/O cannot bunch up after a wait.
+  private final java.util.concurrent.locks.Lock mapGate =
+      new java.util.concurrent.locks.ReentrantLock(true);
   private long lastMapCall;
 
-  private synchronized void paceMap() throws InterruptedException {
-    long now = System.nanoTime();
-    if (lastMapCall != 0)
-      TimeUnit.NANOSECONDS.sleep(TimeUnit.MILLISECONDS.toNanos(650) - (now - lastMapCall));
-    lastMapCall = System.nanoTime();
+  JsonNode amap(String path, String params) throws Exception {
+    if (!env.matchesProfiles("render")) return mapRequest(path, params);
+    if (!mapGate.tryLock(10, TimeUnit.SECONDS)) throw new IOException("QUOTA_EXCEEDED");
+    try {
+      long interval = TimeUnit.MILLISECONDS.toNanos(780);
+      if (lastMapCall != 0)
+        TimeUnit.NANOSECONDS.sleep(interval - (System.nanoTime() - lastMapCall));
+      return mapRequest(path, params);
+    } finally {
+      mapGate.unlock();
+    }
   }
 
-  JsonNode amap(String path, String params) throws Exception {
+  private JsonNode mapRequest(String path, String params) throws Exception {
     boolean poi = path.startsWith("/place/");
-    if (env.matchesProfiles("render")) paceMap();
     quota.take("AMAP", 240);
+    if (env.matchesProfiles("render")) lastMapCall = System.nanoTime();
     var d =
         call(
             url("AMAP_URL", "https://restapi.amap.com/" + (poi ? "v5" : "v3"))

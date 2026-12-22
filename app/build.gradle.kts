@@ -16,6 +16,8 @@ val localProperties = Properties().apply {
 }
 
 fun readLocalProperty(name: String, defaultValue: String = ""): String {
+    if (name == "jiaqi.url") return providers.gradleProperty(name).orNull
+        ?: localProperties.getProperty(name, defaultValue)
     return localProperties.getProperty(name, defaultValue)
 }
 

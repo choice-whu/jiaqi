@@ -323,11 +323,12 @@ fun CardPlan(vm: PlannerViewModel, p: Page, plan: Json, active: Boolean, index: 
         val cost = plan.child("costFen")
         Caption(
             (if (round) "往返" else "仅活动 · 未计往返") +
-                "   预计 ¥" +
-                price(cost.text("lower")) +
-                (if (cost.text("upper").isEmpty()) " 起 · 上界待核实"
-                else if (cost.text("upper") != cost.text("lower")) " 至 " + price(cost.text("upper"))
-                else "") +
+                (when {
+                    cost.text("upper").isEmpty() && cost.num("lower") == 0L -> "   费用待核实"
+                    cost.text("upper").isEmpty() -> "   已知费用至少 ¥" + price(cost.text("lower"))
+                    cost.text("upper") != cost.text("lower") -> "   预计 ¥" + price(cost.text("lower")) + " 至 " + price(cost.text("upper"))
+                    else -> "   预计 ¥" + price(cost.text("lower"))
+                }) +
                 (if (!plan.flag("includeTransport")) "（不含交通）" else "") +
                 "   步行约 " +
                 plan.text("walkMinutes", "待查") +

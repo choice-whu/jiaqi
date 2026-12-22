@@ -196,6 +196,7 @@ class NativePlannerTest {
                     "web" to true,
                     "model" to true,
                     "memory" to true,
+                    "weather" to true,
                     "map" to true,
                 )
             )
@@ -222,9 +223,10 @@ class NativePlannerTest {
             }
         )
         find("语义匹配", true).performScrollTo().assertIsDisplayed()
+        // The top proposal is expanded by default. Exercise both transitions.
+        tap("收起详情")
         tap("查看时间轴和依据")
-        if (vm.ui.value.config.text("mapProvider") == "OSM")
-            find("查看 OSM 标记").performScrollTo().assertIsDisplayed()
+        find("高德步行", true).performScrollTo().assertIsDisplayed()
         tap("删除记录")
         find("确认").performClick()
         find("还没有行程", true)
